@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* 레이아웃: 맨 위 = 계좌 띠, 그 아래 = 페이지 (거래 · 시황 · 성과 · 봇 · 검증). 거래 = 종목 띠 + 차트 | 호가 | 주문 + 아래 탭 */
+/* 레이아웃: 맨 위 = 상태 띠, 그 아래 = 페이지 (자동매매 · 시황 · 자산 · 검증) */
 :root{
   --bg:#f4f5f7;--panel:#ffffff;--panel2:#eef0f3;--line:#dfe3e8;--fg:#141820;--mute:#687280;
   --up:#d33a43;--dn:#1d6fe0;--upbg:rgba(211,58,67,.10);--dnbg:rgba(29,111,224,.10);--accent:#a86f00;--accbg:rgba(168,111,0,.10);--dip:#b0476f;--dipbg:rgba(176,71,111,.12);--low:#1f8a7a;--lowbg:rgba(31,138,122,.12);
@@ -222,63 +222,65 @@ details.sec{border-top:1px solid var(--line);padding:10px 2px}details.sec>summar
 @media (max-width:760px){.labsec li{grid-template-columns:minmax(0,1fr) auto}.labsec li .tag{grid-column:1/-1;grid-row:1}.labsec li time{grid-row:2;grid-column:2}
   .whead,.wrow{grid-template-columns:44px minmax(50px,1fr) 56px 46px;gap:4px 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* v2: 자동매매 · 시황 · 자산 */
+:root{--inc:#1d6fe0}:root[data-theme="dark"]{--inc:#5aa2ff}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--inc:#5aa2ff}}
+.inc{color:var(--inc)}
+.btn2.sm{padding:3px 8px;font-size:11.5px}label.btn2.file{display:inline-flex;align-items:center}
+i.sw{display:inline-block;width:10px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tag.m-cl{background:var(--accbg);color:var(--accent);border-color:var(--accent)}
+.tag.m-bx{background:rgba(132,94,247,.14);color:#845ef7}
+#autoChart{height:320px;margin-top:4px}#assetChart{height:240px;margin-top:10px}
+.lgclick button{border:0;background:none;padding:2px 4px;cursor:pointer;color:var(--fg);font-size:12px;border-radius:4px}.lgclick button:hover{background:var(--panel2)}.lgclick button.off{opacity:.4;text-decoration:line-through}
+.mbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:4px}
+h3.mg{font-size:12px;color:var(--mute);font-weight:500;margin:12px 0 6px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.mcard{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:9px 11px 7px;cursor:pointer;min-width:0}
+.mcard:hover{border-color:var(--mute)}.mcard.stale{opacity:.7;border-style:dashed}
+.mcard .mh{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:12.5px}.mcard .mh b{font-weight:500}
+.mcard .mv{font-size:19px;line-height:1.25}
+.mcard svg{width:100%;height:54px;display:block;margin:2px 0}
+.mcard .mf{display:flex;justify-content:space-between;font-size:11.5px}
+.calhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .cw{font-size:11px;color:var(--mute);text-align:center;padding:2px 0}
+.cd{min-height:74px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:4px 6px;display:flex;flex-direction:column;align-items:flex-end;gap:1px;cursor:pointer;font-size:11.5px;min-width:0;overflow:hidden}
+.cd:hover{border-color:var(--mute)}.cd.emp{border:0;background:none;cursor:default}.cd .dn{align-self:flex-start;font-size:12px;color:var(--mute)}
+.cd.today{box-shadow:inset 0 0 0 1.5px var(--accent)}.cd.sun .dn{color:var(--up)}.cd.sat .dn{color:var(--dn)}
+.cd .num{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.asplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.cbar{display:grid;grid-template-columns:90px minmax(0,1fr) 64px;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}.cbar div{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}.cbar i{display:block;height:100%;background:var(--accent);opacity:.75}.cbar .num{text-align:right}
+.fxrow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:7px 2px;cursor:pointer;font-size:13px;color:var(--fg)}.fxrow:hover{background:var(--panel2)}
+.txlist{display:flex;flex-direction:column}.txl{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}.txl .tag{margin:0}.txm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.txf{display:flex;flex-direction:column;gap:8px}.txf .field input,.txf .field select{padding:9px 0}.txf [hidden]{display:none}
+b.ba{margin-right:6px}
+@media (max-width:760px){.t .bl .mute{display:none}.cd{min-height:58px;padding:3px;font-size:10.5px}.asplit{grid-template-columns:1fr}.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.mcard .mv{font-size:16px}.calhead .pt{font-size:15px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="bar" id="topBar">
     <div class="brand"><i></i>트레이딩 데스크</div>
-    <div class="seg" id="acctSeg" role="tablist" aria-label="계좌">
-      <button data-acct="me" class="on">내 계좌</button>
-      <button data-acct="claude">Claude 계좌</button>
-    </div>
-    <div class="kv"><small>현물 평가 (USDT)</small><b class="num" id="eqSpot">–</b></div>
-    <div class="kv"><small>선물 평가 (USDT)</small><b class="num" id="eqFut">–</b></div>
     <div class="kv hide-s"><small>BTC 필터 (50일선)</small><b id="btcF">–</b></div>
     <div class="grow"></div>
     <div class="sync" id="syncStat"><span class="dot"></span><span>로컬 저장</span></div>
-    <div class="sync" id="feedStat"><span class="dot wait"></span><span>시세 연결 중</span></div>
-    <button class="gear" id="gearBtn" title="설정" aria-label="설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button class="gear" id="gearBtn" title="설정" aria-label="설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
 
   <nav class="pnav" id="pnav" aria-label="페이지">
-    <button data-page="trade" class="on">거래</button><button data-page="mkt">시황</button><button data-page="perf">성과</button><button data-page="bot">봇</button><button data-page="lab">검증</button>
+    <button data-page="auto" class="on">자동매매</button><button data-page="mkt">시황</button><button data-page="asset">자산</button><button data-page="lab">검증</button>
   </nav>
 
-  <div class="page" id="pg-trade">
-  <div class="bar" id="symBar" style="padding:6px 8px">
-    <div class="seg" id="mktSeg"><button data-mkt="spot" class="on">현물</button><button data-mkt="fut">선물 (무기한)</button></div>
-    <div class="chips grow" id="chips"></div>
-  </div>
-
-  <div class="main">
-    <div class="pane" id="tvwrap">
-      <div class="chartbar" id="chartBar"></div>
-      <div id="mychart"></div><div id="tv" hidden></div>
-    </div>
-    <div class="pane obpane">
-      <div class="hd"><span>호가</span><span id="obSym"></span></div>
-      <div class="ob" id="ob"></div>
-    </div>
-    <div class="pane tradepane"><div class="ob obmini" id="obMini" aria-label="호가 (간이)"></div><div id="formPane"></div></div>
-  </div>
-
-  <div class="pane">
-    <div class="tabs" id="tabs"></div>
-    <div class="tbody" id="tabBody"></div>
-  </div>
-  </div>
-
+  <div class="page" id="pg-auto"></div>
   <div class="page" id="pg-mkt" hidden></div>
-  <div class="page" id="pg-perf" hidden></div>
-  <div class="page" id="pg-bot" hidden></div>
+  <div class="page" id="pg-asset" hidden></div>
   <div class="page" id="pg-lab" hidden></div>
 </div>
 <div class="drawer" id="setDrawer" hidden><div class="dpanel" role="dialog" aria-label="설정"><div class="dhead"><b>설정</b><button class="btn2" id="setClose">닫기</button></div><div id="setBody" class="tbody"></div></div></div>
 <div class="toast" id="toast"></div>
 <div id="modalRoot"></div>
-<script src="vendor/lightweight-charts-5.1.0.js"></script><!-- 외부 CDN 대신 이 저장소에 둔 사본 (변조 위험 줄이기) · 트레이딩뷰 tv.js 는 그 보기를 고를 때만 불러옴 -->
-<script src="engine.js?v=202611161130"></script>
-<script src="app.js?v=202612042200"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
+<script src="vendor/lightweight-charts-5.1.0.js"></script><!-- 외부 CDN 대신 이 저장소에 둔 사본 -->
+<script src="engine.js?v=202612042310"></script><!-- Claude 계좌 통계 계산에만 사용 -->
+<script src="app.js?v=202612042310"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
 </body>
 </html>
