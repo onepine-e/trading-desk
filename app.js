@@ -1,4 +1,4 @@
-/* 트레이딩 데스크 v2 — 자동매매 · 시황 · 자산 · 검증 (engine.js 의 DeskEngine 은 Claude 계좌 통계에만 사용) */
+/* 트레이딩 데스크 v3 — 오늘(시장·뉴스·경제 공부) · 자동매매 · 자산(월 1회 점검) · 검증  (engine.js 의 DeskEngine 은 Claude 계좌 통계에만 사용) */
 'use strict';
 const E = window.DeskEngine;
 const LC = window.LightweightCharts;
@@ -13,15 +13,15 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 불가 (사생활 보호 모드 등) */ } },
 };
-const cfg = Object.assign({ owner: '', repo: 'tsb7-paper', branch: 'main', token: '', theme: 'system', taxRate: 0.165, hideLines: [], macroRange: 90 }, LS.get('desk.cfg', {}));
+const cfg = Object.assign({ owner: '', repo: 'tsb7-paper', branch: 'main', token: '', theme: 'system', hideLines: [], macroRange: 90 }, LS.get('desk.cfg', {}));
 const saveCfg = () => LS.set('desk.cfg', cfg);
 
-let CL = null, BRIEFS = [], BRIEF_TXT = {}, BOT = null, MKT = null, MACRO = null;
+let CL = null, BRIEFS = [], BRIEF_TXT = {}, BOT = null, MKT = null, MACRO = null, NEWS = null;
 let SHARED = { live: false, t: 0 };
-let BANDS = null, LAB = null;
-(() => { const c = LS.get('desk.shared', null); if (!c || c.v !== 2) return;
-  ({ CL = null, BRIEFS = [], BOT = null, MKT = null, MACRO = null } = c); SHARED.t = c.t || 0; })();
-const ui = { page: 'auto', brief: null, sig: '', month: null, labQ: '', labV: 'all' };
+let BANDS = null, LAB = null, LEARN = null;
+(() => { const c = LS.get('desk.shared', null); if (!c || c.v !== 3) return;
+  ({ CL = null, BRIEFS = [], BOT = null, MKT = null, MACRO = null, NEWS = null } = c); SHARED.t = c.t || 0; })();
+const ui = { page: 'home', brief: null, sig: '', labQ: '', labV: 'all', ncat: '증시', nmore: false, lo: 0 };
 
 // ───────────────────────────── 형식
 function fpx(x) {
@@ -107,23 +107,27 @@ async function ensureBranch(name) {      // 없으면 main 에서 갈라 만듦 
 }
 function setSync(state, text) { const s = $('#syncStat'); s.querySelector('.dot').className = 'dot ' + state; s.querySelector('span:last-child').textContent = text; }
 
-// ───────────────────────────── 공유 기록 (봇 · Claude 계좌 · 시황 · 지표)
+
+// ───────────────────────────── 공유 기록 (봇 · Claude 계좌 · 시장 지표 · 뉴스)
 async function loadShared() {
   if (!ghOn()) return;
   const keep = Symbol('keep');
   const j = (p) => ghJSON(p).then((x) => x.data).catch(() => keep);
-  const [cl, br, mk, mc, bot] = await Promise.all([
-    j('desk/claude/state.json'), j('desk/briefings/index.json'), j('desk/market.json'), j('desk/macro.json'), loadBot().catch(() => keep)]);
+  const [cl, br, mk, mc, nw, bot] = await Promise.all([
+    j('desk/claude/state.json'), j('desk/briefings/index.json'), j('desk/market.json'), j('desk/macro.json'), j('desk/news.json'), loadBot().catch(() => keep)]);
   if (cl !== keep) CL = cl;
   if (br !== keep) BRIEFS = br || [];
   if (mk !== keep) MKT = mk;
   if (mc !== keep) MACRO = mc;
+  if (nw !== keep) NEWS = nw;
   if (bot !== keep) BOT = bot;
+  const fails = [cl, br, mk, mc, nw, bot].filter((x) => x === keep).length;
   SHARED = { live: true, t: now() };
-  LS.set('desk.shared', { v: 2, t: SHARED.t, CL, BRIEFS, BOT, MKT, MACRO });
-  renderNav(); renderTop();
-  const sig = [MKT?.t, MACRO?.t, BRIEFS.length, CL?.updated, BOT?.rows.map((r) => r.last.time_kst).join(), SHARED.live].join('|');
-  if (ui.page !== 'asset' && sig !== ui.sig) renderPage();
+  LS.set('desk.shared', { v: 3, t: SHARED.t, CL, BRIEFS, BOT, MKT, MACRO, NEWS });
+  if (!lgDirty && !lgSaving) setSync(fails > 3 ? 'bad' : 'ok', fails > 3 ? '읽기 실패 — 토큰 확인' : `${ftime(SHARED.t).slice(6)} 최신`);
+  renderNav();
+  const sig = [MKT?.t, MACRO?.t, NEWS?.t, BRIEFS.length, CL?.updated, BOT?.rows.map((r) => r.last.time_kst).join(), SHARED.live].join('|');
+  if (ui.page !== 'asset' && sig !== ui.sig && !$('#modalRoot .modal')) renderPage();
   ui.sig = sig;
 }
 
@@ -222,147 +226,214 @@ function waitBoard(W) {
   </section>`;
 }
 
-// ── 자동매매 페이지: 계좌 표 + 수익률 그래프 + TSB7 대기 + 규칙
-let autoChart = null;
-function pageAuto(el) {
-  if (!ghOn()) return needGH(el, '자동매매 기록');
-  if (!BOT) { el.innerHTML = `<div class="pg"><div class="empty">${SHARED.live ? '봇 기록을 읽지 못했어요 — 5분 뒤 다시 시도해요.' : '봇 기록 불러오는 중…'}</div></div>`; return; }
-  if (autoChart) { autoChart.remove(); autoChart = null; }
-  const rec = Object.fromEntries((BOT.rec || []).map((r) => [r.acct, r]));
-  const cl = clRow();
-  const rows = BOT.rows.filter((r) => !BOT_BENCH.has(r.a)).concat(cl ? [cl] : [], BOT.rows.filter((r) => BOT_BENCH.has(r.a)));
-  const live = rows.filter((r) => !BOT_BENCH.has(r.a));
-  const holding = live.filter((r) => r.last.holdings).length;
-  const best = live.slice().sort((a, b) => +b.last.ret - +a.last.ret)[0];
-  const x0 = BOT.rows[0]?.last || {};
-  const bh = BOT.rows.find((r) => r.a === 'BH');
-  const fOn = x0.btc_filter_4h === 'True';
-  const tp = (v) => v == null || !isFinite(v) ? '–' : Math.round(v * 100) + '%';
-  el.innerHTML = `<div class="pg"><h2 class="pt">자동매매 <small>업비트 원화 가상매매 봇 (4시간봉 마감마다) + Claude 계좌 · ${esc(String(x0.time_kst || '').slice(5))} 갱신${SHARED.live ? '' : SHARED.t ? ` · <span class="acc">${ftime(SHARED.t)} 에 읽은 기록 — 새로 읽는 중…</span>` : ''}</small></h2>
-      <div class="tiles">
-        <div class="tile"><small>BTC 50일선 필터</small><b class="${fOn ? 'up' : 'dn'}">${fOn ? '켜짐' : '꺼짐'}</b><em>${fOn ? 'TSB7 계열이 새로 살 수 있어요' : '하락장 — 대부분의 봇이 현금으로 대기'}</em></div>
-        <div class="tile"><small>보유 중인 계좌</small><b class="num">${holding} <em>/ ${live.length}</em></b><em>${holding ? '아래 표의 보유 칸 참고' : '모두 현금'}</em></div>
-        <div class="tile"><small>가장 좋은 계좌</small>${best && +best.last.ret !== 0 ? `<b class="num ${cls(+best.last.ret)}">${(best.cl ? 'Claude' : best.a) + ' ' + fpct(+best.last.ret, 1)}</b><em>${esc(best.cl ? BOT_SHORT.CL : BOT_NAME[best.a])}</em>` : '<b class="num">–</b><em>아직 거래한 계좌가 없어요</em>'}</div>
-        <div class="tile"><small>비교: BTC 그냥 보유 (BH)</small><b class="num ${cls(+bh?.last.ret)}">${bh ? fpct(+bh.last.ret, 1) : '–'}</b><em>봇이 이걸 이겨야 의미가 있어요</em></div>
-      </div></div>
-    <div class="pg"><h2 class="pt">계좌 <small>수익률 = 시작 자금 대비 · 봇 1천만원 (원화) · Claude 2만 USDT</small></h2>
-      <div class="tbody" style="padding:0"><table class="t"><thead><tr><th class="l">계좌</th><th>평가액</th><th>수익률</th><th title="하루 한 번 대조 실행이 놓친 매수·늦은 매도를 반영한 값">제때 했다면</th><th>최대 낙폭</th><th>끝난 거래</th><th>승률</th><th class="l">보유</th><th>추이</th><th class="l" title="과거 같은 날수 동안의 수익률 범위 (2019~, 봇 규칙 그대로 계산)">정상 범위</th></tr></thead><tbody>${rows.map((r) => {
-        const x = r.last, c = rec[r.a], dip = BOT_DIP.has(r.a), col = BC()[r.a];
-        const ontime = r.cl ? '<span class="mute">–</span>' : dip ? '<span class="mute" title="처음부터 제때 했다면 방식으로 계산">= 같음</span>' : c ? `<span class="${cls(+c.ontime_ret)}" title="놓친 거래 ${c.ontime_only}">${fpct(+c.ontime_ret)}</span>` : '–';
-        return `<tr${BOT_BENCH.has(r.a) ? ' class="mute"' : ''}><td class="l"><i class="sw" style="background:${col}"></i><b class="ba">${r.cl ? 'Claude' : r.a}</b>${botLabel(r.a)}</td><td class="num">${r.cl ? (+x.equity).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' $' : fkrw(+x.equity)}</td><td class="num ${cls(+x.ret)}">${fpct(+x.ret)}</td>
-          <td class="num">${ontime}</td><td class="num">${pc1(mdd([r.base || 1e7, ...r.hist]))}</td><td class="num">${r.n ?? '–'}</td><td class="num">${tp(r.win)}</td><td class="l">${holdTxt(x.holdings)}</td><td>${spark(r.hist)}</td><td class="l">${r.cl ? '<span class="mute">–</span>' : bandCell(r)}</td></tr>`;
-      }).join('')}${(BOT.missing || []).filter((a) => !BOT_BENCH.has(a)).map((a) => `<tr class="mute"><td class="l"><b class="ba">${a}</b>${botLabel(a)}</td><td colspan="9" class="l">첫 실행 대기 — 다음 4시간 확인(01·05·09·13·17·21시 2분) 때 기록 시작</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="pg"><h2 class="pt">수익률 그래프 <small>시작 대비 % · 아래 이름을 누르면 숨기기/보이기</small></h2><div id="autoChart"></div><div class="legend lgclick" id="autoLeg"></div></div>
-    <div class="pg">${waitBoard(BOT.watch) || '<div class="empty">TSB7 대기판은 봇이 다음에 돌 때 만들어져요.</div>'}
-      <details class="sec in"><summary>규칙</summary><p class="note">'제때 했다면' = 하루 한 번 대조 실행이 놓친 매수·늦은 매도를 다음 봉 시가로 반영한 값.
-      <span class="tag mdl m-tsb7">TSB7</span> A~D 는 4시간봉이 20일 고점 위에서 마감하고 거래대금이 20일 평균의 1.5배를 넘으면 매수, BTC 50일선 필터가 꺼지면 새로 사지 않음.
-      <span class="tag mdl m-dip">급락</span> E·F 는 1시간 −2% 급락 중 BTC·코인 50일선 위 · 공포탐욕 ≥ 50 · 펀딩 3일 ≥ 0.01% 인 것만 −1% 지정가(12시간) → 24시간 보유.
-      <span class="tag mdl m-low">저점</span> G 는 4시간봉 저점 반등 점수 상위 2% 가 나오면 1/4 → 3일 뒤 매도. BTC 필터가 꺼지면 사지 않음.
-      <span class="tag mdl m-bx">BX</span> H 는 매일 9시 일봉 B-Xtrender 단기·장기선이 둘 다 0 위인 코인을 1/5 씩 보유. I 는 4h BX(둘 다 &gt; 5 켜짐 · &lt; 0 꺼짐) + 일봉 BX + BTC 일봉 50일선 위일 때 1/3 씩.
-      <span class="tag mdl m-cl">Claude</span> 아침(09:20)·저녁(21:20) 시황 브리핑 때 Claude 가 판단하는 연습 계좌 (바이낸스 현물·선물 USDT). 판단 이유는 시황 탭 브리핑에.
-      <span class="tag mdl m-bench">기준</span> BH·BF 는 비교용 기준선.</p>
-      <p class="note"><b>정상 범위</b> = 2019년부터 아무 날에 시작했다고 치고, 지금과 같은 날수가 지났을 때의 수익률. 띠 밖이면 '평소와 다름'.</p></details></div>`;
-  // 수익률 곡선
-  if (LC) {
-    const box = $('#autoChart');
-    autoChart = LC.createChart(box, { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--num'), fontSize: 11 },
-      grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderColor: cssv('--line') }, timeScale: { borderColor: cssv('--line'), timeVisible: true },
-      localization: { locale: 'ko-KR', priceFormatter: (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%' } });
-    const hide = new Set(cfg.hideLines || []), leg = [];
-    for (const r of rows) {
-      const pts = [{ t: r.pts[0]?.t, v: r.base || 1e7 }, ...r.pts].filter((p) => isFinite(p.t));
-      if (pts.length < 2) continue;
-      const nm = r.cl ? 'Claude' : r.a, col = BC()[r.a] || cssv('--mute');
-      if (!hide.has(nm)) {
-        const ser = autoChart.addSeries(LC.LineSeries, { color: col, lineWidth: r.cl || r.a === 'BH' ? 2 : 1.5, lineStyle: BOT_BENCH.has(r.a) ? 2 : 0, priceLineVisible: false, lastValueVisible: true, title: nm });
-        const m = new Map(); for (const p of pts) m.set(Math.floor(p.t / 1000) + KSTS, (p.v / (r.base || 1e7) - 1) * 100);
-        ser.setData([...m.entries()].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value })));
-      }
-      leg.push(`<button data-ln="${nm}" class="${hide.has(nm) ? 'off' : ''}"><i style="background:${col}"></i>${nm}${r.cl ? '' : ' ' + esc(BOT_SHORT[r.a] || '')}</button>`);
-    }
-    autoChart.timeScale().fitContent();
-    $('#autoLeg').innerHTML = leg.join('');
-    $$('#autoLeg [data-ln]').forEach((b) => b.onclick = () => { const k = b.dataset.ln, s = new Set(cfg.hideLines || []); s.has(k) ? s.delete(k) : s.add(k); cfg.hideLines = [...s]; saveCfg(); pageAuto(el); });
-  }
-}
-
-// ───────────────────────────── 시황: 세계 시장 지표 + 코인 숫자 + 브리핑
-const needGH = (el, what) => { el.innerHTML = `<div class="pg"><div class="empty">${what}은(는) GitHub 저장소에서 읽어요. 오른쪽 위 ⚙ 설정에서 GitHub 를 연결해 주세요.</div></div>`; };
+// ───────────────────────────── 오늘 (첫 화면): 시장 분위기 · 핵심 지표 · 뉴스 · 주요 종목 · 경제 공부 · 브리핑
+const needGH = (el, what) => { el.innerHTML = `<div class="pg"><div class="empty">${what}은(는) 비공개 GitHub 저장소에서 읽어요.<br>오른쪽 위 ⚙ 설정에서 GitHub 를 연결해 주세요.</div></div>`; };
 const KIND = { morning: '아침', evening: '저녁', review: '주간' };
 const moodCls = (m) => m === '강세' ? 'up' : m === '약세' ? 'dn' : 'acc';
-const MACRO_HINT = { vix: '높을수록 불안 (20 넘으면 긴장)', us10y: '오르면 위험자산에 부담', dxy: '달러가 강하면 코인·신흥국에 부담', usdkrw: '오르면 원화 약세', usdjpy: '엔 약세(오름) · 엔 강세(내림)', gold: '불안할 때 몰리는 자산', btc: '' };
 const fmtM = (x, it) => x == null || !isFinite(x) ? '–' : it.unit === '%' ? x.toFixed(2) + '%' : (it.unit === '$' ? '$' : '') + x.toLocaleString('en-US', { minimumFractionDigits: it.dec, maximumFractionDigits: it.dec }) + (it.unit === '원' || it.unit === '엔' ? it.unit : '');
-function macroCard(it, days) {
-  const P = it.pts || [];
-  if (P.length < 2) return '';
-  const last = P[P.length - 1], prev = P[P.length - 2];
-  const from = last[0] - days * 86400, seg = P.filter((p) => p[0] >= from);
-  const first = seg[0] || P[0];
-  const d1 = last[1] / prev[1] - 1, dn = last[1] / first[1] - 1;
-  const inv = it.k === 'vix' || it.k === 'us10y' || it.k === 'dxy' || it.k === 'usdkrw';      // 오르면 위험자산엔 나쁜 쪽
-  const W = 260, H = 64, lo = Math.min(...seg.map((p) => p[1])), hi = Math.max(...seg.map((p) => p[1]));
-  const X = (i) => (i / (seg.length - 1) * W).toFixed(1), Y = (v) => (H - 4 - (v - lo) / ((hi - lo) || 1) * (H - 10)).toFixed(1);
+const M = (k) => MACRO?.items?.find((x) => x.k === k);
+// 지표 설명 — 무엇인지 · 어떻게 읽는지
+const INFO = {
+  spx: ['미국 대표 기업 500곳의 주가를 합친 지수예요. 미국 주식시장 전체의 체온계예요.', '하루 ±1% 는 흔하고, ±2% 넘으면 큰 날이에요.'],
+  ndx: ['나스닥에 상장된 큰 회사 100곳 (애플·엔비디아·마이크로소프트 등 기술주 중심)이에요.', '기술주·AI 분위기를 보여주고, 비트코인과 같이 움직이는 날이 많아요.'],
+  dji: ['오래된 미국 대형 우량주 30곳의 지수예요.', '기술주 비중이 낮아서 나스닥과 다르게 움직이는 날이 있어요.'],
+  sox: ['미국에 상장된 반도체 회사 30곳의 지수예요.', '삼성전자·SK하이닉스가 다음 날 따라 움직이는 경우가 많아요.'],
+  vix: ['S&P 500 옵션 값으로 계산한 "앞으로 30일 동안 시장이 얼마나 출렁일지" 예상치예요.', '15 아래 아주 차분 · 20 근처 보통 · 30 넘으면 공포. 하루에 20% 넘게 뛰면 시장이 놀란 거예요.'],
+  us10y: ['미국 정부가 10년 동안 돈을 빌릴 때 내는 이자예요. 세계 모든 금리의 기준이에요.', '오르면 기술주·코인에 부담, 내리면 숨통이 트여요. 한 달에 0.3%p 넘게 움직이면 큰 변화예요.'],
+  us2y: ['미국 2년 국채 금리예요. 앞으로 연준이 기준금리를 어떻게 할지 예상을 가장 빨리 반영해요.', '뚝 떨어지면 "곧 금리를 내리겠구나", 오르면 "더 오래 높게 두겠구나"라는 뜻이에요.'],
+  dxy: ['달러를 유로·엔·파운드 등 6개 통화와 비교한 값이에요.', '오르면(달러 강세) 신흥국·원자재·코인에 부담, 내리면 위험자산에 우호적이에요.'],
+  usdkrw: ['1달러를 사려면 몇 원이 필요한지예요.', '오르면 원화 약세 — 외국인이 한국 주식을 파는 날과 겹치기 쉽고, 미국 주식을 살 때 더 비싸져요.'],
+  usdjpy: ['1달러를 사려면 몇 엔이 필요한지예요.', '숫자가 며칠 새 크게 떨어지면(엔 급강세) "엔 캐리 청산"으로 세계 증시·코인이 흔들릴 수 있어요.'],
+  gold: ['금 선물 가격 (1온스, 달러)이에요. 위기와 물가 상승 때 돈이 피하는 곳이에요.', '주식이 빠지는데 금이 오르면 불안한 돈이 안전한 곳으로 가는 중이에요.'],
+  wti: ['미국 서부 텍사스산 원유 가격 (1배럴, 달러)이에요.', '많이 오르면 물가가 올라 금리 인하가 어려워져요. 중동 뉴스가 나오면 먼저 보세요.'],
+  kospi: ['한국 유가증권시장 전체 지수예요.', '외국인 비중이 커서 원/달러와 반대로 움직이는 날이 많아요.'],
+  kosdaq: ['한국 코스닥 시장 지수예요. 바이오·2차전지·중소형 기술주가 많아요.', '코스피보다 더 크게 출렁여요.'],
+  nikkei: ['일본 대표 기업 225곳의 지수예요.', '엔화가 약하면 수출 기업이 좋아져 오르는 경향이 있어요.'],
+  shcomp: ['중국 상하이 증시 전체 지수예요.', '중국 경기·정책 뉴스에 반응해요. 원자재·한국 수출주와도 연결돼요.'],
+  btc: ['비트코인 (바이낸스 USDT 가격)이에요. 24시간 쉬지 않고 거래돼요.', '"오늘" 은 한국시간 오전 9시부터의 변화예요. 나스닥과 비슷하게 움직이는 날이 많아요.'],
+  eth: ['이더리움 (바이낸스 USDT 가격)이에요.', '비트코인보다 더 크게 출렁이는 편이에요.'],
+  aapl: ['아이폰·맥·서비스(앱스토어 등)를 파는 회사예요.', ''], msft: ['윈도우·오피스·클라우드(애저)·AI 를 하는 회사예요.', ''], nvda: ['AI 학습에 쓰는 GPU 를 만드는 회사예요. AI 투자 분위기의 바로미터예요.', ''],
+  googl: ['구글 검색·유튜브·클라우드를 가진 알파벳이에요.', ''], amzn: ['온라인 쇼핑과 클라우드(AWS)의 아마존이에요.', ''], meta: ['페이스북·인스타그램·왓츠앱의 메타예요.', ''],
+  tsla: ['전기차·에너지 저장·자율주행의 테슬라예요. 크게 출렁이는 종목이에요.', ''], avgo: ['AI 용 맞춤 칩·네트워크 칩을 만드는 브로드컴이에요.', ''], tsm: ['세계 최대 반도체 위탁생산 회사 TSMC (미국 상장 주식)예요.', ''],
+  sec: ['메모리 반도체·스마트폰·가전의 삼성전자예요. 코스피에서 가장 큰 회사예요.', ''], skh: ['메모리 반도체(HBM 등)의 SK하이닉스예요. AI 메모리 수요에 민감해요.', ''],
+};
+// 숫자 계산
+function mstat(it) {
+  const P = it.pts || [], n = P.length;
+  if (n < 2) return null;
+  const last = it.q?.last ?? P[n - 1][1];
+  const prev = it.q?.prev ?? P[n - 2][1];
+  const d1 = it.q?.chg ?? (last / prev - 1);
+  const ago = (days) => { const t = P[n - 1][0] - days * 86400; let v = P[0][1]; for (const p of P) { if (p[0] <= t) v = p[1]; else break; } return v; };
+  const yr = P.filter((p) => p[0] >= P[n - 1][0] - 365 * 86400).map((p) => p[1]);
+  const hi = Math.max(...yr), lo = Math.min(...yr);
+  return { last, prev, d1, m1: last / ago(30) - 1, w1: last / ago(7) - 1, y1: last / ago(365) - 1, hi, lo, dd: last / hi - 1, pp1m: last - ago(30), pp1d: last - prev };
+}
+const rate = (it) => it.unit === '%';
+function chgTxt(it, s, k = 'd1') {      // 금리는 %p, 나머지는 %
+  if (!s) return '–';
+  if (rate(it)) { const v = k === 'd1' ? s.pp1d : s.pp1m; return `<span class="${cls(v)}">${v > 0 ? '+' : ''}${v.toFixed(2)}%p</span>`; }
+  const v = s[k]; return `<span class="${cls(v)}">${fpct(v, Math.abs(v) < 0.1 ? 2 : 1)}</span>`;
+}
+function level(it, s) {      // [색, 한 줄 해설]
+  if (!s) return ['', ''];
+  const k = it.k, pct = (x) => Math.abs(Math.round(x * 100));
+  if (k === 'vix') return s.last < 15 ? ['good', '아주 차분'] : s.last < 20 ? ['', '보통'] : s.last < 30 ? ['warn', '긴장 구간'] : ['warn', '공포 구간'];
+  if (k === 'us10y' || k === 'us2y') return s.pp1m > 0.25 ? ['warn', `한 달 새 +${s.pp1m.toFixed(2)}%p — 부담`] : s.pp1m < -0.25 ? ['good', `한 달 새 ${s.pp1m.toFixed(2)}%p — 완화`] : ['', '한 달 동안 큰 변화 없음'];
+  if (k === 'dxy') return s.m1 > 0.02 ? ['warn', '한 달 새 달러 강세'] : s.m1 < -0.02 ? ['good', '한 달 새 달러 약세'] : ['', '달러 보합'];
+  if (k === 'usdkrw') return s.m1 > 0.02 ? ['warn', `원화 약세 (한 달 +${pct(s.m1)}%)`] : s.m1 < -0.02 ? ['good', `원화 강세 (한 달 −${pct(s.m1)}%)`] : ['', '환율 안정'];
+  if (k === 'usdjpy') return s.w1 < -0.03 ? ['warn', '엔 급강세 — 주의'] : s.m1 > 0.03 ? ['', '엔 약세 흐름'] : ['', '보합'];
+  if (s.dd > -0.03) return ['good', '1년 최고가 근처'];
+  if (s.dd > -0.1) return ['', `1년 최고가보다 −${pct(s.dd)}%`];
+  if (s.dd > -0.2) return ['warn', `조정 중 (최고가 −${pct(s.dd)}%)`];
+  return ['warn', `약세장 (최고가 −${pct(s.dd)}%)`];
+}
+function sparkSvg(pts, days, h = 34) {
+  if (!pts?.length) return '';
+  const seg = pts.filter((p) => p[0] >= pts[pts.length - 1][0] - days * 86400);
+  if (seg.length < 2) return '';
+  const W = 200, lo = Math.min(...seg.map((p) => p[1])), hi = Math.max(...seg.map((p) => p[1]));
+  const X = (i) => (i / (seg.length - 1) * W).toFixed(1), Y = (v) => (h - 3 - (v - lo) / ((hi - lo) || 1) * (h - 7)).toFixed(1);
   const line = seg.map((p, i) => `${X(i)},${Y(p[1])}`).join(' ');
-  const col = `var(--${dn > 0 ? 'up' : dn < 0 ? 'dn' : 'mute'})`;
-  const ld = new Date(last[0] * 1000);
-  return `<button class="mcard${it.stale ? ' stale' : ''}" data-mk="${it.k}" title="${esc(MACRO_HINT[it.k] || '')}${it.stale ? ' · 이번엔 못 받아 지난 값' : ''}">
-    <div class="mh"><b>${esc(it.name)}</b><span class="num ${cls(d1)}">${fpct(d1, 1)}</span></div>
-    <div class="mv num">${fmtM(last[1], it)}</div>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon points="0,${H} ${line} ${W},${H}" fill="${col}" opacity=".10"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-    <div class="mf"><span class="mute">${ld.getMonth() + 1}/${ld.getDate()} 종가</span><span class="num ${inv ? 'mute' : ''}">${days >= 365 ? '1년' : days >= 90 ? '3개월' : '1개월'} ${pc1(dn)}</span></div></button>`;
+  const d = seg[seg.length - 1][1] - seg[0][1], col = `var(--${d > 0 ? 'up' : d < 0 ? 'dn' : 'mute'})`;
+  return `<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${h} ${line} ${W},${h}" fill="${col}" opacity=".09"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+const ago = (t) => { if (!t) return ''; const m = Math.round((now() - t) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 60 * 24 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`; };
+// 장 열림 (공휴일은 모름) — 다음 개장은 한국 시간으로
+function sessions() {
+  const P = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()).map((p) => [p.type, p.value]));
+  const nyMin = +P.hour * 60 + +P.minute, nyDay = Date.UTC(+P.year, +P.month - 1, +P.day) / 864e5, wkd = (d) => { const w = new Date(d * 864e5).getUTCDay(); return w > 0 && w < 6; };
+  const nyOff = Math.round((Date.parse(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })) - Date.parse(new Date().toLocaleString('en-US', { timeZone: 'UTC' }))) / 3600000);
+  const openK = `${(9 - nyOff + 9) % 24}:30`;
+  const usOpen = wkd(nyDay) && nyMin >= 570 && nyMin < 960;
+  const kst = new Date(now() + KSTS * 1000), kDay = Math.floor((now() + KSTS * 1000) / 864e5), kMin = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+  const krOpen = wkd(kDay) && kMin >= 540 && kMin < 930;
+  const dname = (d) => d === kDay ? '오늘' : d === kDay + 1 ? '내일' : '일월화수목금토'[new Date(d * 864e5).getUTCDay()] + '요일';
+  let t = wkd(nyDay) && nyMin < 570 ? nyDay : nyDay + 1; while (!wkd(t)) t++;          // 미국 개장일 = 한국 날짜도 같은 날 밤
+  let k = wkd(kDay) && kMin < 540 ? kDay : kDay + 1; while (!wkd(k)) k++;
+  return [['미국장', usOpen, usOpen ? '열림' : `${dname(t)} ${openK} 개장`], ['한국장', krOpen, krOpen ? '열림' : `${dname(k)} 9:00 개장`]];
+}
+function moodBox() {
+  const sig = [['spx', 'S&P 500', 1], ['ndx', '나스닥', 1], ['vix', '공포지수', -1], ['us10y', '미국 금리', -1], ['dxy', '달러', -1], ['kospi', '코스피', 1], ['btc', '비트코인', 1]]
+    .map(([k, n, dir]) => { const it = M(k), s = it && mstat(it); if (!s) return null; const v = rate(it) ? s.pp1d : s.d1; return { n, v, good: v * dir > 0, bad: v * dir < 0, txt: rate(it) ? `${v > 0 ? '+' : ''}${v.toFixed(2)}%p` : fpct(v, 1) }; }).filter(Boolean);
+  if (!sig.length) return '';
+  const g = sig.filter((x) => x.good).length, b = sig.filter((x) => x.bad).length;
+  const [c, face, head, line] = g >= sig.length - 1 ? ['on', '☀️', '위험 선호', '돈이 주식·코인 쪽으로 들어오는 분위기예요.'] : b >= sig.length - 1 ? ['off', '🌧️', '위험 회피', '돈이 안전한 곳으로 피하는 분위기예요.'] : g > b ? ['', '🌤️', '조금 좋은 쪽', '좋은 신호가 조금 더 많아요.'] : b > g ? ['', '☁️', '조금 나쁜 쪽', '나쁜 신호가 조금 더 많아요.'] : ['', '⛅', '엇갈림', '방향이 뚜렷하지 않아요.'];
+  return `<div class="mood ${c}"><div class="face">${face}</div><div><b>${head}</b><p>${line} 7개 신호 중 좋은 쪽 ${g}개 · 나쁜 쪽 ${b}개 (가장 최근 거래일 기준)</p>
+    <div class="sig">${sig.map((x) => `<span title="${x.good ? '위험자산에 좋은 쪽' : x.bad ? '위험자산에 나쁜 쪽' : ''}"><i class="${x.good ? 'g' : x.bad ? 'b' : ''}"></i>${x.n} <em class="num ${x.v > 0 ? 'up' : x.v < 0 ? 'dn' : 'mute'}">${x.txt}</em></span>`).join('')}</div><div class="note" style="margin-top:6px"><i class="sdot g"></i>위험자산에 좋은 쪽 <i class="sdot b" style="margin-left:8px"></i>나쁜 쪽</div></div></div>`;
+}
+function latestBrief() {
+  const list = BRIEFS.filter((x) => x.kind !== 'review').sort((a, b) => b.t - a.t), e = list[0];
+  if (!e) return '';
+  const S = e.summary || {};
+  const pts = (S.points || []).slice(0, 3);
+  const inl = (t) => md(t).replace(/^<p>|<\/p>$/g, '');
+  return `<div class="brief1"><div class="meta"><span class="tag ${e.kind === 'morning' ? 'acc' : ''}">${KIND[e.kind] || ''} 브리핑</span><span>${ago(e.t)}</span>${S.mood ? `<span class="tag sm ${moodCls(S.mood)}">${esc(S.mood)}</span>` : ''}</div>
+    <h3>${esc(S.headline || e.title || '')}</h3>${pts.length ? `<ul>${pts.map((p) => `<li>${inl(p)}</li>`).join('')}</ul>` : ''}
+    <button class="linkbtn" data-goto-brief="${esc(e.id)}">브리핑 전체 읽기 →</button></div>`;
+}
+const KEYS = ['spx', 'ndx', 'kospi', 'usdkrw', 'us10y', 'vix', 'btc', 'gold'];
+function keyCard(k) {
+  const it = M(k), s = it && mstat(it); if (!s) return '';
+  const [lc, lt] = level(it, s);
+  return `<button class="kc${it.stale ? ' stale' : ''}" data-mk="${k}"><span class="kn"><span>${esc(it.name)}</span></span><span class="kv num">${fmtM(s.last, it)}</span><span class="kd num">${chgTxt(it, s)}</span>${sparkSvg(it.pts, 30)}<span class="kl ${lc}">${esc(lt)}</span></button>`;
+}
+function newsBox() {
+  if (!NEWS?.cats) return '<div class="empty">뉴스는 다음 갱신(2시간마다) 때 들어와요.</div>';
+  const cats = ['증시', '경제', '세계', '코인', '해외'].filter((c) => NEWS.cats[c]?.length);
+  if (!cats.includes(ui.ncat)) ui.ncat = cats[0];
+  const L = NEWS.cats[ui.ncat] || [], n = ui.nmore ? 30 : 8;
+  return `<div class="ntabs"><div class="seg">${cats.map((c) => `<button data-nc="${c}" class="${c === ui.ncat ? 'on' : ''}">${c === '해외' ? '해외 (영문)' : c}</button>`).join('')}</div></div>
+    <div class="nlist">${L.slice(0, n).map(newsItem).join('')}</div>${L.length > 8 ? `<div class="more"><button class="btn2 ghost" id="nMore">${ui.nmore ? '접기' : `더 보기 (${L.length - 8})`}</button></div>` : ''}`;
+}
+const newsItem = (x) => `<a class="ni${now() - x.t < 3 * 3600e3 ? ' new' : ''}" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><span class="nt">${esc(x.title)}</span>${x.d ? `<span class="nd">${esc(x.d)}</span>` : ''}<span class="nm">${esc(x.src)} · ${ago(x.t)}</span></a>`;
+function hotBox() {
+  const H = NEWS?.hot || [];
+  if (!H.length) return '<div class="empty">아직 여러 언론이 함께 다룬 뉴스가 없어요.</div>';
+  return `<div class="nlist">${H.map((x) => `<a class="ni" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><span class="nt">${esc(x.title)}</span><span class="nm"><span class="cnt">${x.srcs}곳 · ${x.n}건</span>${esc(x.src)} · ${ago(x.t)}</span></a>`).join('')}</div>`;
+}
+function stockBox() {
+  const xs = (MACRO?.items || []).filter((x) => x.group === '주요 종목');
+  if (!xs.length) return '<div class="empty">주요 종목은 다음 갱신 때 들어와요.</div>';
+  return `<table class="stk"><tbody>${xs.map((it) => { const s = mstat(it); if (!s) return ''; const c = s.d1 > 0 ? 'up' : s.d1 < 0 ? 'dn' : 'z';
+    return `<tr data-mk="${it.k}"><td class="sn">${esc(it.name)}<small>${esc(it.sym.replace(/-KR$/, ''))}</small></td><td class="r num">${fmtM(s.last, it)}</td><td class="r"><span class="chip ${c} num ${c === 'z' ? '' : c}">${fpct(s.d1, 1)}</span></td><td class="r num hide-s">${chgTxt(it, s, 'm1')}<div class="note" style="font-size:11px">1개월</div></td><td class="hide-s" style="width:110px">${sparkSvg(it.pts, 30, 28)}</td></tr>`; }).join('')}</tbody></table>`;
+}
+function learnBox() {
+  const L = LEARN?.items || [];
+  if (!L.length) return '<div class="empty">불러오는 중…</div>';
+  const day = Math.floor((now() + KSTS * 1000) / 864e5), i = (((day + (ui.lo || 0)) % L.length) + L.length) % L.length, x = L[i];
+  const it = x.k && M(x.k), s = it && mstat(it);
+  return `<div class="note">${ui.lo ? `${i + 1} / ${L.length}` : '오늘의 개념'} </div><div class="lt">${esc(x.t)}</div><p>${esc(x.b)}</p>
+    ${x.see || s ? `<div class="see">${s ? `<b>지금 ${esc(it.name)}: ${fmtM(s.last, it)} (${chgTxt(it, s)})</b><br>` : ''}${esc(x.see || '')}${s ? ` <button class="linkbtn" data-mk="${it.k}" style="padding:0">차트 보기</button>` : ''}</div>` : ''}
+    <div class="lnav"><button class="btn2 sm" data-lo="-1">‹ 이전</button>${ui.lo ? '<button class="btn2 sm ghost" data-lo="0">오늘 것</button>' : ''}<button class="btn2 sm" data-lo="1">다음 ›</button></div>`;
+}
+function macroCard(it, days) {
+  const s = mstat(it); if (!s) return '';
+  const ld = new Date((it.q?.t ?? it.pts[it.pts.length - 1][0] * 1000));
+  return `<button class="mcard${it.stale ? ' stale' : ''}" data-mk="${it.k}"><div class="mh"><b>${esc(it.name)}</b><span class="num">${chgTxt(it, s)}</span></div>
+    <div class="mv num">${fmtM(s.last, it)}</div>${sparkSvg(it.pts, days, 42)}
+    <div class="mf"><span class="mute">${ld.getMonth() + 1}/${ld.getDate()}</span><span class="num">${days >= 365 ? '1년' : days >= 90 ? '3개월' : '1개월'} ${pc1(s.last / ((it.pts.filter((p) => p[0] >= it.pts[it.pts.length - 1][0] - days * 86400)[0] || it.pts[0])[1]) - 1)}</span></div></button>`;
 }
 function macroBlock() {
-  if (!MACRO?.items?.length) return '<div class="empty">세계 시장 지표가 아직 없어요. 봇이 다음에 돌 때(4시간마다) 만들어져요.</div>';
+  if (!MACRO?.items?.length) return '<div class="empty">세계 시장 지표가 아직 없어요.</div>';
   const days = cfg.macroRange || 90;
-  const groups = [...new Set(MACRO.items.map((x) => x.group))];
+  const groups = [...new Set(MACRO.items.map((x) => x.group))].filter((g) => g !== '주요 종목');
   const seg = [[30, '1개월'], [90, '3개월'], [365, '1년']].map(([d, t]) => `<button data-mr="${d}" class="${days === d ? 'on' : ''}">${t}</button>`).join('');
-  return `<div class="mbar"><div class="seg">${seg}</div><span class="note">${ftime(MACRO.t)} 받음 · 카드를 누르면 크게 · 빨강 = 올랐음, 파랑 = 내렸음</span></div>
+  return `<div class="mbar"><div class="seg">${seg}</div><span class="note">카드를 누르면 설명과 큰 차트 · 빨강 = 올랐음, 파랑 = 내렸음</span></div>
     ${groups.map((g) => `<h3 class="mg">${esc(g)}</h3><div class="mgrid">${MACRO.items.filter((x) => x.group === g).map((x) => macroCard(x, days)).join('')}</div>`).join('')}
-    ${Object.keys(MACRO.errors || {}).length ? `<p class="note">이번에 못 받은 지표: ${Object.keys(MACRO.errors).map((k) => MACRO.items.find((x) => x.k === k)?.name || k).join(', ')} (지난 값 표시)</p>` : ''}`;
+    ${Object.keys(MACRO.errors || {}).length ? `<p class="note">이번에 못 받은 지표: ${Object.keys(MACRO.errors).map((k) => M(k)?.name || k).join(', ')} (지난 값 표시)</p>` : ''}`;
 }
 async function macroBig(k) {
-  const it = MACRO.items.find((x) => x.k === k); if (!it || !LC) return;
+  const it = M(k); if (!it) return;
+  const s = mstat(it), [lc, lt] = level(it, s), inf = INFO[k] || ['', ''];
+  const sp = k === 'us10y' || k === 'us2y' ? (() => { const a = mstat(M('us10y') || {}), b = mstat(M('us2y') || {}); return a && b ? a.last - b.last : null; })() : null;
   let ch = null;
-  await modal(`<div class="row" style="justify-content:space-between"><b>${esc(it.name)}</b><span class="note">${esc(it.sym)} · 일봉 종가 2년 · ${esc(MACRO_HINT[it.k] || '')}</span></div><div id="bigM" style="height:min(360px,55vh)"></div>`, [{ label: '닫기', ret: null }], (root) => {
-    ch = LC.createChart($('#bigM', root), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--num'), fontSize: 11 },
-      grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderColor: cssv('--line') }, timeScale: { borderColor: cssv('--line') },
+  const q = it.q, st = q?.st === 'REG_MKT' ? (MACRO.t - q.t < 20 * 60000 ? '장중' : '') : q?.st === 'POST_MKT' ? '장 마감 후' : q?.st === 'PRE_MKT' ? '장 시작 전' : q?.st === '24시간' ? '24시간 거래' : '';
+  await modal(`<div class="bigm" style="display:flex;flex-direction:column;gap:12px"><div><b style="font-size:19px">${esc(it.name)}</b> <span class="note">${esc(it.sym)} · ${esc(it.src)}${q ? ` · ${ftime(q.t)} ${st}` : ''}</span>
+      <div style="display:flex;align-items:baseline;gap:10px;margin-top:2px"><span class="bigv num" style="font-size:28px">${fmtM(s.last, it)}</span><b class="num">${chgTxt(it, s)}</b></div>${lt ? `<span class="tag ${lc === 'warn' ? 'acc' : lc === 'good' ? 'ok' : ''}">${esc(lt)}</span>` : ''}</div>
+    ${inf[0] ? `<div class="info"><b>이게 뭐예요?</b> ${esc(inf[0])}${inf[1] ? `<br><b>어떻게 읽어요?</b> ${esc(inf[1])}` : ''}${sp != null ? `<br><b>장단기 금리차 (10년 − 2년):</b> <span class="${sp < 0 ? 'dn' : ''}">${sp > 0 ? '+' : ''}${sp.toFixed(2)}%p</span> ${sp < 0 ? '— 역전 상태 (경기 둔화를 예상한다는 뜻)' : '— 정상 (양수)'}` : ''}</div>` : ''}
+    <div class="stats"><div><small>1주</small><b class="num">${chgTxt(it, s, 'w1')}</b></div><div><small>1개월</small><b class="num">${chgTxt(it, s, 'm1')}</b></div><div><small>1년</small><b class="num">${rate(it) ? (() => { const v = s.last - (it.pts.find((p) => p[0] >= it.pts[it.pts.length - 1][0] - 365 * 86400) || it.pts[0])[1]; return `<span class="${cls(v)}">${v > 0 ? '+' : ''}${v.toFixed(2)}%p</span>`; })() : pc1(s.y1)}</b></div><div><small>1년 최고 · 최저</small><b class="num" style="font-size:13px">${fmtM(s.hi, it)} · ${fmtM(s.lo, it)}</b></div></div>
+    <div id="bigM" style="height:min(320px,45vh)"></div><div class="note">일봉 종가 2년 · 오늘 값은 ${q ? '지금 시세' : '마지막 종가'}</div></div>`, [{ label: '닫기', ret: null }], (root) => {
+    if (!LC) return;
+    ch = LC.createChart($('#bigM', root), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--ui'), fontSize: 11, attributionLogo: false },
+      grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false },
       localization: { locale: 'ko-KR', priceFormatter: (v) => fmtM(v, it) } });
-    const s = ch.addSeries(LC.AreaSeries, { lineColor: cssv('--accent'), topColor: 'rgba(240,180,60,.25)', bottomColor: 'rgba(240,180,60,0)', lineWidth: 1.5, priceLineVisible: false });
-    s.setData(it.pts.map(([t, v]) => ({ time: t + KSTS, value: v })));
-    ch.timeScale().fitContent();
+    const up = s.y1 >= 0, col = cssv(up ? '--up' : '--dn');
+    const ser = ch.addSeries(LC.AreaSeries, { lineColor: col, topColor: col + '33', bottomColor: col + '00', lineWidth: 2, priceLineVisible: false });
+    ser.setData(it.pts.map(([t, v]) => ({ time: t + KSTS, value: v })));
+    ch.timeScale().setVisibleLogicalRange({ from: Math.max(0, it.pts.length - 260), to: it.pts.length + 2 });
   });
   ch?.remove();
 }
-function numTiles() {
-  if (!MKT) return '';
+function coinTiles() {
+  if (!MKT) return '<div class="empty">코인 숫자는 다음 봇 실행 때 들어와요.</div>';
   const x = MKT.extra || {}, b = MKT.coins?.BTC || {}, f = MKT.btc_filter, T = [];
-  if (x.fng) T.push(`<div class="tile"><small>공포·탐욕</small><b>${x.fng.now} <em>${esc(x.fng.label)}</em></b><div class="gauge"><i style="left:calc(${x.fng.now}% - 1px)"></i></div><em>어제 ${x.fng.yday}${x.fng.week ? ' · 1주 전 ' + x.fng.week : ''}</em></div>`);
-  if (b.usd) T.push(`<div class="tile"><small>BTC</small><b class="num">${fpx(b.usd)}</b><em>24시간 ${pc1(b.chg24h)} · 7일 ${pc1(b.chg7d)}</em></div>`);
-  if (f) T.push(`<div class="tile"><small>BTC 50일선 필터</small><b class="${f.on ? 'up' : 'dn'}">${f.on ? '켜짐' : '꺼짐'}</b><em>50일선 대비 ${pc1(f.gap)}</em></div>`);
-  if (x.global) T.push(`<div class="tile"><small>BTC 점유율</small><b class="num">${(x.global.btcDom * 100).toFixed(1)}%</b><em>전체 ${usdShort(x.global.mcap)} ${pc1(x.global.chg24h)}</em></div>`);
-  if (x.movers) T.push(`<div class="tile"><small>오른 종목 비율</small><b class="num ${x.movers.breadth >= 0.5 ? 'up' : 'dn'}">${Math.round(x.movers.breadth * 100)}%</b><em>바이낸스 ${x.movers.n}개 중</em></div>`);
-  if (x.kimp && b.usd && x.kimp.coins.BTC) { const k = x.kimp.coins.BTC / (b.usd * x.kimp.fx) - 1; T.push(`<div class="tile"><small>김프 (BTC)</small><b class="num">${pc1(k)}</b><em>테더 ${Math.round(x.kimp.usdt).toLocaleString('ko-KR')}원</em></div>`); }
-  return `<div class="tiles">${T.join('')}</div>`;
+  if (x.fng) T.push(`<div class="tile"><small>공포·탐욕 (코인)</small><b>${x.fng.now} <em>${esc(x.fng.label)}</em></b><div class="gauge"><i style="left:calc(${x.fng.now}% - 2px)"></i></div><em>어제 ${x.fng.yday}${x.fng.week ? ' · 1주 전 ' + x.fng.week : ''}</em></div>`);
+  if (f) T.push(`<div class="tile"><small>BTC 50일선</small><b class="${f.on ? 'up' : 'dn'}">${f.on ? '위 (켜짐)' : '아래 (꺼짐)'}</b><em>50일선 대비 ${pc1(f.gap)}</em></div>`);
+  if (x.global) T.push(`<div class="tile"><small>BTC 점유율</small><b class="num">${(x.global.btcDom * 100).toFixed(1)}%</b><em>전체 ${usdShort(x.global.mcap)}</em></div>`);
+  if (x.kimp && b.usd && x.kimp.coins.BTC) { const kp = x.kimp.coins.BTC / (b.usd * x.kimp.fx) - 1; T.push(`<div class="tile"><small>김치 프리미엄</small><b class="num">${pc1(kp)}</b><em>테더 ${Math.round(x.kimp.usdt).toLocaleString('ko-KR')}원</em></div>`); }
+  return `<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">${T.join('')}</div><p class="note" style="margin:8px 0 0">${ftime(MKT.t)} 기준 · 4시간마다</p>`;
 }
 function numTables() {
   if (!MKT) return '<div class="empty">숫자 시황이 아직 없어요.</div>';
   const x = MKT.extra; if (!x) return `<div class="md">${md(MKT.brief_md || '')}</div>`;
   const perp = x.perp?.majors || {}, out = [];
-  out.push(`<h3>메이저</h3><div class="tbody" style="padding:0"><table class="t"><thead><tr><th class="l">종목</th><th>가격 ($)</th><th>24시간</th><th>7일</th><th title="TSB7 진입선 = 직전 20일 최고가">20일 고점까지</th><th>펀딩 (8h)</th><th>미결제약정</th></tr></thead><tbody>${Object.entries(MKT.coins || {}).map(([s, c]) => c.error ? `<tr><td class="l"><b>${s}</b></td><td colspan="6" class="mute">못 가져옴</td></tr>` :
+  out.push(`<h3>메이저</h3><div class="tbody"><table class="t"><thead><tr><th class="l">종목</th><th>가격 ($)</th><th>24시간</th><th>7일</th><th title="TSB7 진입선 = 직전 20일 최고가">20일 고점까지</th><th>펀딩 (8h)</th><th>미결제약정</th></tr></thead><tbody>${Object.entries(MKT.coins || {}).map(([s, c]) => c.error ? `<tr><td class="l"><b>${s}</b></td><td colspan="6" class="mute">못 가져옴</td></tr>` :
     `<tr><td class="l"><b>${s}</b></td><td class="num">${fpx(c.usd)}</td><td class="num">${pc1(c.chg24h)}</td><td class="num">${pc1(c.chg7d)}</td><td class="num">${c.tsb7.gap_to_entry <= 0 ? '<span class="tag up sm">돌파</span>' : (c.tsb7.gap_to_entry * 100).toFixed(1) + '%'}</td><td class="num">${perp[s] ? (perp[s].f8 * 100).toFixed(3) + '%' : '–'}</td><td class="num">${perp[s] ? usdShort(perp[s].oi) : '–'}</td></tr>`).join('')}</tbody></table></div>`);
   if (x.movers) {
     const li = (a) => a.map((d) => `<tr><td class="l"><b>${esc(d.sym)}</b></td><td class="num">${pc1(d.chg)}</td><td class="num mute">${usdShort(d.vol)}</td></tr>`).join('');
-    out.push(`<h3>24시간 등락 상위 <small class="mute">바이낸스 현물, 거래대금 5백만$ 이상</small></h3><div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))"><table class="t"><thead><tr><th class="l">상승</th><th>24시간</th><th>거래대금</th></tr></thead><tbody>${li(x.movers.up.slice(0, 8))}</tbody></table><table class="t"><thead><tr><th class="l">하락</th><th>24시간</th><th>거래대금</th></tr></thead><tbody>${li(x.movers.down.slice(0, 8))}</tbody></table></div>`);
+    out.push(`<h3>24시간 등락 상위 <small class="mute">바이낸스 현물, 거래대금 5백만$ 이상 · 오른 종목 ${Math.round(x.movers.breadth * 100)}%</small></h3><div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))"><table class="t"><thead><tr><th class="l">상승</th><th>24시간</th><th>거래대금</th></tr></thead><tbody>${li(x.movers.up.slice(0, 8))}</tbody></table><table class="t"><thead><tr><th class="l">하락</th><th>24시간</th><th>거래대금</th></tr></thead><tbody>${li(x.movers.down.slice(0, 8))}</tbody></table></div>`);
   }
   const T = MKT.sectorTrend;
   if (T) {
     const st = (n) => !n ? '–' : `<span class="${n > 0 ? 'up' : 'dn'}">${n > 0 ? '▲' : '▼'}${Math.abs(n)}일</span>`;
     const tb = (a, lab) => `<table class="t"><thead><tr><th class="l">${lab}</th><th>24시간</th><th>3일</th><th>7일</th><th>연속</th><th>시총</th></tr></thead><tbody>${a.map((r) => `<tr><td class="l">${esc(r.name)}</td><td class="num">${pc1(r.c1)}</td><td class="num">${pc1(r.c3)}</td><td class="num">${pc1(r.c7)}</td><td class="num">${st(r.streak)}</td><td class="num mute">${usdShort(r.mcap)}</td></tr>`).join('')}</tbody></table>`;
-    out.push(`<h3>섹터 <small class="mute">CoinGecko 테마</small></h3><div class="tbody" style="padding:0">${tb(T.up.slice(0, 6), '강한 섹터')}</div><div class="tbody" style="padding:0;margin-top:8px">${tb(T.down.slice(0, 6), '약한 섹터')}</div>`);
+    out.push(`<h3>섹터 <small class="mute">CoinGecko 테마</small></h3><div class="tbody">${tb(T.up.slice(0, 6), '강한 섹터')}</div><div class="tbody" style="margin-top:8px">${tb(T.down.slice(0, 6), '약한 섹터')}</div>`);
   }
   if (x.perp) out.push(`<h3>펀딩 쏠림 <small class="mute">Hyperliquid, 8시간 환산</small></h3><p>${x.perp.hot.map((d) => `<span class="tag up">${esc(d.sym)} ${(d.f8 * 100).toFixed(3)}%</span>`).join('')}</p><p>${x.perp.cold.map((d) => `<span class="tag dn">${esc(d.sym)} ${(d.f8 * 100).toFixed(3)}%</span>`).join('')}</p><p class="note">빨강 = 롱 과열, 파랑 = 숏 과열</p>`);
   return `<div class="md" style="max-width:none">${out.join('')}</div>`;
 }
+
 function md(t) {
   const lines = String(t).replace(/\r/g, '').split('\n'); let out = '', inT = false, inL = false;
   const inl = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>')
@@ -413,26 +484,137 @@ function listItem(e, on) {
   const S = e.summary || {};
   return `<button data-b="${esc(e.id)}" class="${on ? 'on' : ''}"><div class="when"><span class="tag kind k-${esc(e.kind || '')}">${fday(e.t)} ${KIND[e.kind] || '글'}</span><span class="hm">${fhm(e.t)}</span>${S.mood ? `<span class="tag sm ${moodCls(S.mood)}">${esc(S.mood)}</span>` : ''}</div><div class="hl">${esc(S.headline || e.title || '')}</div></button>`;
 }
-async function pageMkt(el) {
-  if (!ghOn()) return needGH(el, '시황');
+
+async function pageHome(el) {
+  if (!ghOn()) return needGH(el, '시장 지표·뉴스·브리핑');
+  if (!MACRO && !NEWS && !SHARED.live) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }
+  const d = new Date(now() + KSTS * 1000), wd = '일월화수목금토'[d.getUTCDay()];
   const list = BRIEFS.filter((x) => x.kind !== 'review').sort((a, b) => b.t - a.t);
   if (!ui.brief || (ui.brief !== 'num' && !list.some((x) => x.id === ui.brief))) ui.brief = list[0]?.id || 'num';
-  el.innerHTML = `<div class="pg"><h2 class="pt">세계 시장 <small>미국 주식 · 금리 · 달러 · 원자재 · 아시아 · 코인 — 일봉 종가</small></h2>${macroBlock()}</div>
-    <div class="pg"><h2 class="pt">코인 <small>${MKT ? ftime(MKT.t) + ' 기준 · 4시간마다 자동' : ''}</small></h2>${numTiles()}</div>
-    <div class="pg"><h2 class="pt">브리핑 <small>매일 09:20 아침 · 21:20 저녁</small></h2><div class="mk"><div class="blist2" id="blist">${[{ id: 'num' }].concat(list).slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}</div><div id="bview" style="min-width:0;max-width:820px"></div></div></div>`;
-  $$('[data-mr]', el).forEach((b) => b.onclick = () => { cfg.macroRange = +b.dataset.mr; saveCfg(); pageMkt(el); });
-  $$('[data-mk]', el).forEach((b) => b.onclick = () => macroBig(b.dataset.mk));
-  $$('#blist [data-b]').forEach((b) => b.onclick = () => { ui.brief = b.dataset.b; pageMkt(el); });
-  const v = $('#bview');
+  const upd = Math.max(MACRO?.t || 0, NEWS?.t || 0);
+  el.innerHTML = `<div class="home">
+    <div class="hcol">
+      <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note">${upd ? `${ago(upd)} 받은 값` : ''}</span></div>
+        ${moodBox()}${latestBrief()}</section>
+      <section class="pg" style="--o:2"><h2 class="pt">핵심 지표 <small>누르면 설명과 큰 차트</small></h2><p class="sub">오늘 변화 · 최근 1개월 그래프 · 지금 수준</p><div class="keys">${KEYS.map(keyCard).join('')}</div></section>
+      <section class="pg" style="--o:5"><h2 class="pt">주요 종목 <small>미국 빅테크 · 반도체 · 한국 대표주</small></h2><p class="sub">오늘 등락 · 1개월 변화</p>${stockBox()}</section>
+      <section class="pg" style="--o:8"><h2 class="pt">세계 시장 전체</h2><p class="sub">미국 주식 · 금리·달러 · 원자재 · 아시아 · 코인</p>${macroBlock()}</section>
+    </div>
+    <div class="hcol">
+      <section class="pg" style="--o:3"><h2 class="pt">여러 언론이 함께 다룬 뉴스 <small>지난 24시간</small></h2><p class="sub">오늘 시장이 무엇에 반응했는지</p><div class="hot">${hotBox()}</div></section>
+      <section class="pg news" style="--o:4"><h2 class="pt">뉴스 <small>${NEWS?.t ? ago(NEWS.t) + ' 받음 · 2시간마다' : ''}</small></h2>${newsBox()}</section>
+      <section class="pg learn" style="--o:6"><h2 class="pt">경제 공부 <small>하루 한 개념</small></h2>${learnBox()}</section>
+      <section class="pg" style="--o:7"><h2 class="pt">코인 시장</h2>${coinTiles()}</section>
+    </div>
+  </div>
+  <section class="pg" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${[{ id: 'num' }].concat(list).slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}</div><div id="bview" style="min-width:0;max-width:820px"></div></div></section>`;
+  $$('[data-mk]', el).forEach((b) => b.onclick = (e) => { e.preventDefault(); macroBig(b.dataset.mk); });
+  $$('[data-mr]', el).forEach((b) => b.onclick = () => { cfg.macroRange = +b.dataset.mr; saveCfg(); pageHome(el); });
+  bindNews($('.news', el));
+  bindLearn($('.learn', el));
+  $$('[data-goto-brief]', el).forEach((b) => b.onclick = () => { ui.brief = b.dataset.gotoBrief; showBrief(); $('#briefSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $$('#blist [data-b]').forEach((b) => b.onclick = () => { ui.brief = b.dataset.b; $$('#blist [data-b]').forEach((x) => x.classList.toggle('on', x === b)); showBrief(); });
+  showBrief();
+  function bindNews(box) {
+    $$('[data-nc]', box).forEach((b) => b.onclick = () => { ui.ncat = b.dataset.nc; ui.nmore = false; renderNews(box); });
+    const m = $('#nMore', box); if (m) m.onclick = () => { ui.nmore = !ui.nmore; renderNews(box); };
+  }
+  function renderNews(box) { box.innerHTML = `<h2 class="pt">뉴스 <small>${NEWS?.t ? ago(NEWS.t) + ' 받음 · 2시간마다' : ''}</small></h2>${newsBox()}`; bindNews(box); }
+  function bindLearn(box) {
+    $$('[data-lo]', box).forEach((b) => b.onclick = () => { ui.lo = +b.dataset.lo ? (ui.lo || 0) + +b.dataset.lo : 0; box.innerHTML = '<h2 class="pt">경제 공부 <small>하루 한 개념</small></h2>' + learnBox(); bindLearn(box); });
+    $$('[data-mk]', box).forEach((b) => b.onclick = () => macroBig(b.dataset.mk));
+  }
+}
+async function showBrief() {
+  const v = $('#bview'); if (!v) return;
+  $$('#blist [data-b]').forEach((x) => x.classList.toggle('on', x.dataset.b === ui.brief));
   if (ui.brief === 'num') { v.innerHTML = numTables(); return; }
-  const e = list.find((x) => x.id === ui.brief);
+  const e = BRIEFS.find((x) => x.id === ui.brief);
+  if (!e) { v.innerHTML = '<div class="empty">브리핑이 아직 없어요.</div>'; return; }
   v.innerHTML = '<div class="empty">불러오는 중…</div>';
   if (BRIEF_TXT[e.id] == null) BRIEF_TXT[e.id] = await ghText(e.path).catch(() => null);
   if (ui.brief !== e.id || !$('#bview')) return;
   $('#bview').innerHTML = BRIEF_TXT[e.id] == null ? '<div class="empty">불러오지 못했어요</div>' : docHtml(e, BRIEF_TXT[e.id]);
 }
 
-// ───────────────────────────── 자산 (가계부 · 잔액) — 비공개 저장소의 desk-ledger 브랜치 desk/ledger.json
+// ───────────────────────────── 자동매매: 요약 · 계좌 (묶음별) · 수익률 그래프 · TSB7 대기 · 규칙
+let autoChart = null;
+const BOT_GROUPS = [['TSB7 추세 (4시간봉 20일 고점 돌파)', ['A', 'B', 'C', 'D']], ['급락 매수 · 저점 반등', ['E', 'F', 'G']], ['B-Xtrender', ['H', 'I']], ['Claude 연습 계좌', ['CL']], ['비교 기준선', ['BH', 'BF']]];
+function pageAuto(el) {
+  if (!ghOn()) return needGH(el, '자동매매 기록');
+  if (!BOT) { el.innerHTML = `<div class="pg"><div class="empty">${SHARED.live ? '봇 기록을 읽지 못했어요 — 5분 뒤 다시 시도해요.' : '봇 기록 불러오는 중…'}</div></div>`; return; }
+  if (autoChart) { autoChart.remove(); autoChart = null; }
+  const rec = Object.fromEntries((BOT.rec || []).map((r) => [r.acct, r]));
+  const cl = clRow();
+  const all = BOT.rows.concat(cl ? [cl] : []), byA = Object.fromEntries(all.map((r) => [r.a, r]));
+  const live = all.filter((r) => !BOT_BENCH.has(r.a));
+  const holding = live.filter((r) => r.last.holdings).length;
+  const best = live.slice().sort((a, b) => +b.last.ret - +a.last.ret)[0];
+  const x0 = BOT.rows[0]?.last || {};
+  const bh = byA.BH;
+  const fOn = x0.btc_filter_4h === 'True';
+  const tp = (v) => v == null || !isFinite(v) ? '–' : Math.round(v * 100) + '%';
+  const span = Math.max(0.05, ...all.map((r) => Math.abs(+r.last.ret) || 0));
+  const row = (r) => {
+    const x = r.last, c = rec[r.a], dip = BOT_DIP.has(r.a), col = BC()[r.a], ret = +x.ret;
+    const w = Math.min(50, Math.abs(ret) / span * 50);
+    const ontime = !r.cl && !dip && c && Math.abs(+c.ontime_ret - ret) > 0.0005 ? `<small class="mute" title="하루 한 번 대조 실행이 놓친 매수·늦은 매도를 반영한 값">제때 ${fpct(+c.ontime_ret, 1)}</small>` : '';
+    const eq = r.cl ? (+x.equity).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' $' : fman(+x.equity) + '원';
+    const dd = pc1(mdd([r.base || 1e7, ...r.hist])), trades = `${r.n ?? 0}회${r.win != null ? ' · ' + tp(r.win) : ''}`;
+    return `<div class="brow${BOT_BENCH.has(r.a) ? ' bench' : ''}">
+      <div class="bn"><i class="sw" style="background:${col}"></i><div style="min-width:0"><div><b>${r.cl ? 'Claude' : r.a}</b>${botTags(r.a)}</div><div class="bd" title="${esc(r.cl ? BOT_SHORT.CL : BOT_NAME[r.a])}">${esc(r.cl ? BOT_SHORT.CL : BOT_NAME[r.a])}</div></div></div>
+      <div class="rbar"><b class="num ${cls(ret)}">${fpct(ret, 1)}</b><div class="rt"><i style="${ret >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`};background:var(--${ret >= 0 ? 'up' : 'dn'})"></i></div>${ontime}</div>
+      <div class="num dsk">${eq}</div><div class="num dsk">${dd}</div><div class="num dsk">${trades}</div>
+      <div class="hold">${x.holdings ? holdTxt(x.holdings) : '<span class="mute dsk">현금</span>'}</div>
+      <div class="dsk">${spark(r.hist)}</div><div class="dsk">${r.cl ? '<span class="mute">–</span>' : bandCell(r)}</div>
+      <div class="mob"><span>평가 <b class="num">${eq}</b></span><span>최대 낙폭 <b class="num">${dd}</b></span><span>거래 <b class="num">${trades}</b></span>${r.cl ? '' : `<span>${bandCell(r)}</span>`}</div></div>`;
+  };
+  el.innerHTML = `<div class="pg"><h2 class="pt">자동매매 <small>${esc(String(x0.time_kst || '').slice(5))} 갱신 · 4시간봉 마감마다${SHARED.live ? '' : SHARED.t ? ` · <span class="acc">${ftime(SHARED.t)} 에 읽은 기록 — 새로 읽는 중…</span>` : ''}</small></h2><p class="sub">업비트 원화 가상매매 봇 (각 1천만원 시작) + Claude 연습 계좌 (2만 USDT)</p>
+      <div class="tiles">
+        <div class="tile"><small>BTC 50일선 필터</small><b class="${fOn ? 'up' : 'dn'}">${fOn ? '켜짐' : '꺼짐'}</b><em>${fOn ? '추세 봇들이 새로 살 수 있어요' : '하락장 — 대부분 현금으로 대기'}</em></div>
+        <div class="tile"><small>보유 중인 계좌</small><b class="num">${holding} <em>/ ${live.length}</em></b><em>${holding ? '아래 보유 칸 참고' : '모두 현금'}</em></div>
+        <div class="tile"><small>가장 좋은 계좌</small>${best && +best.last.ret !== 0 ? `<b class="num ${cls(+best.last.ret)}">${(best.cl ? 'Claude' : best.a) + ' ' + fpct(+best.last.ret, 1)}</b><em>${esc(best.cl ? BOT_SHORT.CL : BOT_NAME[best.a])}</em>` : '<b class="num">–</b><em>아직 거래한 계좌가 없어요</em>'}</div>
+        <div class="tile"><small>비교: BTC 그냥 보유</small><b class="num ${cls(+bh?.last.ret)}">${bh ? fpct(+bh.last.ret, 1) : '–'}</b><em>봇이 이걸 이겨야 의미가 있어요</em></div>
+      </div></div>
+    <div class="pg"><h2 class="pt">계좌별 성적 <small>수익률 = 시작 자금 대비</small></h2>
+      <div class="bhead"><span>계좌</span><span>수익률</span><span>평가액</span><span>최대 낙폭</span><span>거래 · 승률</span><span>보유</span><span>추이</span><span title="과거 같은 날수 동안의 수익률 범위 (2019~, 봇 규칙 그대로 계산)">정상 범위</span></div>
+      <div class="bots">${BOT_GROUPS.map(([g, xs]) => { const rs = xs.map((a) => byA[a]).filter(Boolean), miss = xs.filter((a) => !byA[a] && (BOT.missing || []).includes(a));
+        return rs.length || miss.length ? `<div class="bgrp">${esc(g)}</div>${rs.map(row).join('')}${miss.map((a) => `<div class="brow"><div class="bn"><b>${a}</b>${botTags(a)}</div><div class="note" style="grid-column:2/-1">첫 실행 대기 — 다음 4시간 확인 때 기록 시작</div></div>`).join('')}` : ''; }).join('')}</div></div>
+    <div class="pg"><h2 class="pt">수익률 그래프 <small>시작 대비 %</small></h2><p class="sub">아래 이름을 누르면 숨기기/보이기</p><div id="autoChart"></div><div class="legend lgclick" id="autoLeg"></div></div>
+    <div class="pg">${waitBoard(BOT.watch) || '<div class="empty">TSB7 대기판은 봇이 다음에 돌 때 만들어져요.</div>'}</div>
+    <div class="pg rules"><details class="sec in"><summary>봇 규칙 · 칸 설명</summary>
+      <p><span class="tag mdl m-tsb7">TSB7</span> A~D 는 4시간봉이 20일 고점 위에서 마감하고 거래대금이 20일 평균의 1.5배를 넘으면 매수. BTC 50일선 필터가 꺼지면 새로 사지 않아요.</p>
+      <p><span class="tag mdl m-dip">급락</span> E·F 는 1시간 −2% 급락 중 BTC·코인 50일선 위 · 공포탐욕 ≥ 50 · 펀딩 3일 ≥ 0.01% 인 것만 −1% 지정가(12시간) → 24시간 보유.</p>
+      <p><span class="tag mdl m-low">저점</span> G 는 4시간봉 저점 반등 점수 상위 2% 가 나오면 1/4 → 3일 뒤 매도. BTC 필터가 꺼지면 사지 않아요.</p>
+      <p><span class="tag mdl m-bx">BX</span> H 는 매일 9시 일봉 B-Xtrender 단기·장기선이 둘 다 0 위인 코인을 1/5 씩 보유. I 는 4h BX(둘 다 &gt; 5 켜짐 · &lt; 0 꺼짐) + 일봉 BX + BTC 일봉 50일선 위일 때 1/3 씩.</p>
+      <p><span class="tag mdl m-cl">Claude</span> 아침(09:20)·저녁(21:20) 브리핑 때 Claude 가 판단하는 연습 계좌 (바이낸스 현물·선물 USDT).</p>
+      <p><span class="tag mdl m-bench">기준</span> BH·BF 는 비교용 기준선.</p>
+      <p><b>제때</b> = 하루 한 번 대조 실행이 놓친 매수·늦은 매도를 다음 봉 시가로 반영한 값 (실제와 다를 때만 표시). <b>정상 범위</b> = 2019년부터 아무 날에 시작했다고 치고, 지금과 같은 날수가 지났을 때의 수익률. 띠 밖이면 '평소와 다름'.</p></details></div>`;
+  if (LC) {
+    const rows = BOT_GROUPS.flatMap(([, xs]) => xs).map((a) => byA[a]).filter(Boolean);
+    autoChart = LC.createChart($('#autoChart'), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--ui'), fontSize: 11, attributionLogo: false },
+      grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: true },
+      localization: { locale: 'ko-KR', priceFormatter: (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%' } });
+    const hide = new Set(cfg.hideLines || []), leg = [];
+    for (const r of rows) {
+      const pts = [{ t: r.pts[0]?.t, v: r.base || 1e7 }, ...r.pts].filter((p) => isFinite(p.t));
+      if (pts.length < 2) continue;
+      const nm = r.cl ? 'Claude' : r.a, col = BC()[r.a] || cssv('--mute');
+      if (!hide.has(nm)) {
+        const ser = autoChart.addSeries(LC.LineSeries, { color: col, lineWidth: r.cl || r.a === 'BH' ? 2 : 1.5, lineStyle: BOT_BENCH.has(r.a) ? 2 : 0, priceLineVisible: false, lastValueVisible: true, title: nm });
+        const m = new Map(); for (const p of pts) m.set(Math.floor(p.t / 1000) + KSTS, (p.v / (r.base || 1e7) - 1) * 100);
+        ser.setData([...m.entries()].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value })));
+      }
+      leg.push(`<button data-ln="${nm}" class="${hide.has(nm) ? 'off' : ''}"><i style="background:${col}"></i>${nm}</button>`);
+    }
+    autoChart.timeScale().fitContent();
+    $('#autoLeg').innerHTML = leg.join('');
+    $$('#autoLeg [data-ln]').forEach((b) => b.onclick = () => { const k = b.dataset.ln, s = new Set(cfg.hideLines || []); s.has(k) ? s.delete(k) : s.add(k); cfg.hideLines = [...s]; saveCfg(); pageAuto(el); });
+  }
+}
+
+
+// ───────────────────────────── 자산 (월 1회 점검) — 비공개 저장소의 desk-ledger 브랜치 desk/ledger.json
 const LG_BR = 'desk-ledger', LG_PATH = 'desk/ledger.json';
 const AKIND = { bank: '입출금', loan: '대출 (마통)', saving: '적금·예금', pension: '연금 (연금저축·IRP)', invest: '투자 (주식·코인)', other: '기타 자산' };
 const DEF_CATS = { exp: ['식비', '카페·간식', '교통', '주거·관리비', '통신', '쇼핑', '의료', '여가·취미', '경조사·선물', '교육·도서', '구독', '데이트', '기타 지출'], inc: ['월급', '당직 알바', '이자·환급', '기타 수입'] };
@@ -491,7 +673,7 @@ async function lgPull() {
     LG ||= newLedger();
     LS.set('desk.ledger', LG); LS.set('desk.ledger.sha', LG_SHA);
     lgLoaded = true;
-    if (lgDirty) lgPush('가계부 (이 기기 변경 올림)'); else setSync('ok', '맞춤');
+    if (lgDirty) lgPush('가계부 (이 기기 변경 올림)'); else setSync('ok', '최신');
   } catch (e) { LG ||= newLedger(); lgLoaded = true; setSync('bad', `가계부 읽기 실패 (${e.message})`); }
 }
 // 잔액: 마지막으로 직접 넣은 잔액 + 그 뒤 이 계좌로 옮긴 돈 (마통은 갚은 만큼 줄어듦)
@@ -504,245 +686,96 @@ function acctBal(a, day = kday()) {
 }
 const signed = (a, v) => a.kind === 'loan' ? -v : v;
 function netWorth(day) { return LG.accts.reduce((s, a) => s + signed(a, acctBal(a, day).v), 0); }
-const monthOf = (d) => d.slice(0, 7);
-function monthSum(m) {
-  const xs = LG.tx.filter((t) => monthOf(t.d) === m);
-  const inc = xs.filter((t) => t.type === 'inc').reduce((s, t) => s + t.amt, 0), exp = xs.filter((t) => t.type === 'exp').reduce((s, t) => s + t.amt, 0), mv = xs.filter((t) => t.type === 'move').reduce((s, t) => s + t.amt, 0);
-  const cats = {}; for (const t of xs.filter((t) => t.type === 'exp')) cats[t.cat] = (cats[t.cat] || 0) + t.amt;
-  return { inc, exp, mv, cats, n: xs.length };
-}
-function txLine(t) {
-  const a = LG.accts.find((x) => x.id === t.to);
-  const amt = t.type === 'inc' ? `<span class="num inc">+${fkrw(t.amt)}</span>` : t.type === 'exp' ? `<span class="num">−${fkrw(t.amt)}</span>` : `<span class="num acc">→ ${fkrw(t.amt)}</span>`;
-  return `<div class="txl"><span class="tag sm ${t.type === 'move' ? 'acc' : ''}">${esc(t.type === 'move' ? (a ? a.name : '이체') : t.cat)}</span><span class="txm">${esc(t.memo || '')}${t.src === 'csv' ? ' <span class="mute" title="은행 내역에서 가져옴">⇣</span>' : t.fixed ? ' <span class="mute" title="고정 항목">↻</span>' : ''}</span>${amt}<button class="btn2 sm" data-edit="${t.id}">고치기</button></div>`;
-}
-function txForm(t, day) {
-  const type = t?.type || 'exp';
-  const cats = (ty) => (LG.cats[ty] || []).map((c) => `<option ${t?.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
-  const tos = LG.accts.filter((a) => a.kind !== 'bank').map((a) => `<option value="${a.id}" ${t?.to === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
-  return `<div class="txf"><div class="seg" id="tfType">${[['exp', '지출'], ['inc', '수입'], ['move', '저축·상환']].map(([k, v]) => `<button data-ty="${k}" class="${type === k ? 'on' : ''}">${v}</button>`).join('')}</div>
-    <div class="row"><div class="field" style="flex:1"><input id="tfD" type="date" value="${esc(t?.d || day || kday())}"></div><div class="field" style="flex:1.4"><input id="tfAmt" inputmode="numeric" placeholder="금액" value="${t ? t.amt : ''}"><span>원</span></div></div>
-    <div class="row"><div class="field" style="flex:1" id="tfCatW" ${type === 'move' ? 'hidden' : ''}><select id="tfCat">${cats(type === 'move' ? 'exp' : type)}</select></div><div class="field" style="flex:1" id="tfToW" ${type === 'move' ? '' : 'hidden'}><select id="tfTo">${tos}</select></div><div class="field" style="flex:1.4"><input id="tfMemo" placeholder="메모 (선택)" value="${esc(t?.memo || '')}" style="text-align:left"></div></div>
-    <div class="note" id="tfHint">${type === 'move' ? '내 다른 계좌로 옮긴 돈 — 지출로 세지 않고, 마통이면 잔액이 줄고 적금·연금이면 늘어요.' : ''}</div></div>`;
-}
-function bindTxForm(root) {
-  let type = $('#tfType .on', root).dataset.ty;
-  $$('#tfType [data-ty]', root).forEach((b) => b.onclick = () => {
-    type = b.dataset.ty; $$('#tfType button', root).forEach((x) => x.classList.toggle('on', x === b));
-    $('#tfCatW', root).hidden = type === 'move'; $('#tfToW', root).hidden = type !== 'move';
-    if (type !== 'move') $('#tfCat', root).innerHTML = (LG.cats[type] || []).map((c) => `<option>${esc(c)}</option>`).join('');
-    $('#tfHint', root).textContent = type === 'move' ? '내 다른 계좌로 옮긴 돈 — 지출로 세지 않고, 마통이면 잔액이 줄고 적금·연금이면 늘어요.' : '';
-  });
-  const amt = $('#tfAmt', root); amt.oninput = () => { const v = amt.value.replace(/[^\d]/g, ''); amt.value = v ? (+v).toLocaleString('ko-KR') : ''; };
-  if (amt.value) amt.oninput();
-  return () => {
-    const v = +amt.value.replace(/[^\d]/g, ''), d = $('#tfD', root).value;
-    if (!(v > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast('날짜와 금액을 넣어 주세요'); return null; }
-    return { type, d, amt: v, cat: type === 'move' ? '저축·상환' : $('#tfCat', root).value, to: type === 'move' ? $('#tfTo', root).value : undefined, memo: $('#tfMemo', root).value.trim() };
-  };
-}
-async function editTx(id, day) {
-  const t = id ? LG.tx.find((x) => x.id === id) : null;
-  let get = null;
-  const btns = [{ label: '취소', ret: null }];
-  if (t) btns.push({ label: '지우기', cls: 'danger', ret: 'del' });
-  btns.push({ label: t ? '고치기' : '넣기', value: () => { const v = get(); return v || false; } });
-  const r = await modal(`<b>${t ? '기록 고치기' : '기록 넣기'}</b>${txForm(t, day)}`, btns, (root) => { get = bindTxForm(root); setTimeout(() => $('#tfAmt', root)?.focus(), 30); });
-  if (!r) return;
-  if (r === 'del') { LG.tx = LG.tx.filter((x) => x.id !== id); LG.del.push(id); lgSave('가계부: 지움'); }
-  else if (t) { Object.assign(t, r); lgSave('가계부: 고침'); }
-  else { LG.tx.push({ id: uid(), ...r }); lgSave('가계부: 넣음'); }
-  renderPage();
-}
-async function dayModal(d) {
-  const xs = LG.tx.filter((t) => t.d === d);
-  const r = await modal(`<b>${d.slice(5).replace('-', '월 ')}일</b><div class="txlist">${xs.length ? xs.map(txLine).join('') : '<div class="note">기록 없음</div>'}</div>`, [{ label: '닫기', ret: null }, { label: '+ 넣기', ret: 'add' }],
-    (root, close) => $$('[data-edit]', root).forEach((b) => b.onclick = () => { close(null); editTx(b.dataset.edit); }));
-  if (r === 'add') editTx(null, d);
-}
+
+// 잔액 직접 넣기 (계좌 하나 — 이름·종류·날짜 바꾸기, 지우기)
 async function editBal(id) {
   const a = LG.accts.find((x) => x.id === id); if (!a) return;
   const cur = acctBal(a);
-  const r = await modal(`<b>${esc(a.name)} 잔액 넣기</b><div class="note">${a.kind === 'loan' ? '빌린 돈(갚아야 할 금액)을 양수로 넣어요. 이후 "저축·상환"으로 이 계좌에 넣은 돈만큼 자동으로 줄어요.' : a.kind === 'bank' ? '통장 잔액을 그대로 넣어요. 은행 내역을 가져오면 마지막 잔액이 자동으로 들어가요.' : '지금 잔액(평가액)을 넣어요. 이후 "저축·상환"으로 넣은 돈만큼 자동으로 늘어요.'}</div>
+  const r = await modal(`<b>${esc(a.name)}</b><div class="note">${a.kind === 'loan' ? '갚아야 할 금액(빌린 돈)을 양수로 넣어요.' : '지금 잔액(평가액)을 넣어요.'} 날짜를 바꾸면 지난달 기록도 넣을 수 있어요.</div>
     <div class="row"><div class="field" style="flex:1"><input id="bD" type="date" value="${kday()}"></div><div class="field" style="flex:1.4"><input id="bV" inputmode="numeric" value="${cur.known ? Math.round(cur.v).toLocaleString('ko-KR') : ''}"><span>원</span></div></div>
     <div class="lbl">이름 · 종류</div><div class="row"><div class="field" style="flex:1.4"><input id="bN" value="${esc(a.name)}" style="text-align:left"></div><div class="field" style="flex:1"><select id="bK">${Object.entries(AKIND).map(([k, v]) => `<option value="${k}" ${a.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-    ${(a.hist || []).length ? `<div class="note">지난 기록: ${a.hist.slice(-5).reverse().map((h) => `${h.d.slice(2)} ${fman(h.v)}`).join(' · ')}</div>` : ''}`,
-  [{ label: '계좌 지우기', cls: 'danger', ret: 'del' }, { label: '취소', ret: null }, { label: '저장', value: (root) => ({ d: $('#bD', root).value, raw: $('#bV', root).value.replace(/[^\d.-]/g, ''), name: $('#bN', root).value.trim(), kind: $('#bK', root).value }) }],
+    ${(a.hist || []).length ? `<div class="note">지난 기록: ${a.hist.slice(-6).reverse().map((h) => `${h.d.slice(2).replace(/-/g, '.')} ${fman(h.v)}`).join(' · ')}</div>` : ''}`,
+  [{ label: '계좌 지우기', cls: 'danger', ret: 'del' }, { label: '취소', ret: null }, { label: '저장', cls: 'pri', value: (root) => ({ d: $('#bD', root).value, raw: $('#bV', root).value.replace(/[^\d.-]/g, ''), name: $('#bN', root).value.trim(), kind: $('#bK', root).value }) }],
   (root) => { const i = $('#bV', root); i.oninput = () => { const v = i.value.replace(/[^\d]/g, ''); i.value = v ? (+v).toLocaleString('ko-KR') : ''; }; });
   if (!r) return;
   if (r === 'del') {
-    if (!(await modal(`<b>${esc(a.name)} 계좌를 지울까요?</b><div class="note">잔액 기록이 지워져요. 가계부 기록은 남아요.</div>`, [{ label: '취소', ret: false }, { label: '지우기', cls: 'danger', ret: true }]))) return;
+    if (!(await modal(`<b>${esc(a.name)} 계좌를 지울까요?</b><div class="note">이 계좌의 잔액 기록이 지워져요.</div>`, [{ label: '취소', ret: false }, { label: '지우기', cls: 'danger', ret: true }]))) return;
     LG.accts = LG.accts.filter((x) => x.id !== id); LG.del.push(id); lgSave('자산: 계좌 지움'); renderPage(); return;
   }
   if (r.name) a.name = r.name; a.kind = r.kind;
   if (r.raw !== '' && isFinite(+r.raw) && /^\d{4}-\d{2}-\d{2}$/.test(r.d)) a.hist = (a.hist || []).filter((h) => h.d !== r.d).concat({ d: r.d, v: +r.raw }).sort((u, v) => u.d.localeCompare(v.d));
   lgSave('자산: 잔액'); renderPage();
 }
-async function editFixed(id) {
-  const f = id ? LG.fixed.find((x) => x.id === id) : null;
-  let get = null;
-  const r = await modal(`<b>${f ? '고정 항목 고치기' : '매달 고정 항목 넣기'}</b><div class="note">매달 같은 날 생기는 돈 — 월급, 적금·연금 자동이체, 통신비 등. '이번 달 고정 항목 넣기' 를 누르면 한 번에 들어가요.</div>
-    ${txForm(f, kday().slice(0, 8) + String(f?.day || 25).padStart(2, '0'))}<div class="lbl">매달 몇 일</div><div class="field" style="max-width:120px"><input id="fxDay" inputmode="numeric" value="${f?.day || 25}"><span>일</span></div>`,
-  [...(f ? [{ label: '지우기', cls: 'danger', ret: 'del' }] : []), { label: '취소', ret: null }, { label: '저장', value: (root) => { const v = get(); if (!v) return false; return { ...v, day: Math.min(28, Math.max(1, +$('#fxDay', root).value || 1)) }; } }],
-  (root) => { get = bindTxForm(root); $('#tfD', root).closest('.field').hidden = true; });
-  if (!r) return;
-  if (r === 'del') { LG.fixed = LG.fixed.filter((x) => x.id !== id); LG.del.push(id); }
-  else { const { d, ...rest } = r; if (f) Object.assign(f, rest); else LG.fixed.push({ id: uid(), ...rest }); }
-  lgSave('가계부: 고정 항목'); renderPage();
-}
-function applyFixed(m) {
-  let n = 0;
-  for (const f of LG.fixed) {
-    const key = `${f.id}@${m}`;
-    if (LG.tx.some((t) => t.fixed === key)) continue;
-    LG.tx.push({ id: uid(), type: f.type, d: `${m}-${String(f.day).padStart(2, '0')}`, amt: f.amt, cat: f.cat, to: f.to, memo: f.memo || '', fixed: key }); n++;
-  }
-  if (n) lgSave(`가계부: ${m} 고정 항목 ${n}개`);
-  toast(n ? `${m.replace('-', '년 ')}월 고정 항목 ${n}개를 넣었어요` : '이번 달 고정 항목은 이미 다 들어가 있어요');
-  renderPage();
-}
-// ── 은행 내역 가져오기 (CSV · 엑셀). 하나은행 '거래내역 조회 → 엑셀 저장' 등. 열 이름으로 날짜·입금·출금·내용·잔액을 찾음
-let XLSX_P = null;
-const loadXLSX = () => XLSX_P ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; s.onload = () => res(window.XLSX); s.onerror = () => { XLSX_P = null; rej(new Error('엑셀 읽기 도구를 못 불러옴 — CSV 로 저장해서 다시')); }; document.head.appendChild(s); });
-function csvRows(txt) {
-  const out = []; let row = [], cur = '', q = false;
-  for (let i = 0; i < txt.length; i++) {
-    const c = txt[i];
-    if (q) { if (c === '"' && txt[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; continue; }
-    if (c === '"') q = true; else if (c === ',' || c === '\t') { row.push(cur); cur = ''; } else if (c === '\n') { row.push(cur); out.push(row); row = []; cur = ''; } else if (c !== '\r') cur += c;
-  }
-  if (cur || row.length) { row.push(cur); out.push(row); }
-  return out;
-}
-const numOf = (s) => { const v = parseFloat(String(s ?? '').replace(/[^\d.-]/g, '')); return isFinite(v) ? v : 0; };
-function dateOf(s) {
-  if (s instanceof Date) { const p = (n) => String(n).padStart(2, '0'); return `${s.getFullYear()}-${p(s.getMonth() + 1)}-${p(s.getDate())}`; }
-  if (typeof s === 'number' && s > 30000 && s < 80000) return new Date(Date.UTC(1899, 11, 30) + s * 864e5).toISOString().slice(0, 10);     // 엑셀 날짜 숫자
-  const m = String(s || '').match(/(\d{4})[.\-/년 ]\s*(\d{1,2})[.\-/월 ]\s*(\d{1,2})/) || String(s || '').match(/^(\d{4})(\d{2})(\d{2})/);
-  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : null;
-}
-function parseBank(rows) {
-  const has = (h, ks) => ks.some((k) => h.includes(k));
-  let hi = -1;
-  for (let i = 0; i < Math.min(rows.length, 40); i++) { const h = rows[i].map((x) => String(x ?? '').replace(/\s/g, '')); if (h.some((x) => has(x, ['거래일', '일자', '날짜', '일시'])) && h.some((x) => has(x, ['출금', '입금', '찾으신', '맡기신', '금액', '지급']))) { hi = i; break; } }
-  if (hi < 0) throw new Error('날짜·금액 열을 찾지 못했어요');
-  const H = rows[hi].map((x) => String(x ?? '').replace(/\s/g, ''));
-  const col = (ks, not = []) => H.findIndex((x) => has(x, ks) && !has(x, not));
-  const cD = col(['거래일시', '거래일자', '거래일', '일자', '날짜', '일시']), cOut = col(['출금', '찾으신', '지급'], ['후', '잔액']), cIn = col(['입금', '맡기신'], ['후', '잔액']);
-  const cAmt = cOut < 0 && cIn < 0 ? col(['거래금액', '금액']) : -1, cKind = col(['구분', '입출']), cBal = col(['잔액']);
-  const cMemo = [col(['적요', '거래내용', '내용', '기재내용']), col(['의뢰인', '수취인', '받는분', '보낸분', '거래처', '메모'])].filter((i) => i >= 0);
-  const out = [];
-  for (const r of rows.slice(hi + 1)) {
-    const d = dateOf(r[cD]); if (!d) continue;
-    let inc = cIn >= 0 ? numOf(r[cIn]) : 0, exp = cOut >= 0 ? numOf(r[cOut]) : 0;
-    if (cAmt >= 0) { const v = numOf(r[cAmt]), k = String(r[cKind] ?? ''); if (/입금|입/.test(k) || (!k && v > 0)) inc = Math.abs(v); else exp = Math.abs(v); }
-    const memo = cMemo.map((i) => String(r[i] ?? '').trim()).filter(Boolean).join(' · ').slice(0, 80);
-    const bal = cBal >= 0 && String(r[cBal] ?? '').trim() !== '' ? numOf(r[cBal]) : null;
-    if (inc > 0) out.push({ d, type: 'inc', amt: Math.round(inc), memo, bal });
-    if (exp > 0) out.push({ d, type: 'exp', amt: Math.round(exp), memo, bal });
-  }
-  return out;
-}
-const AUTO_CAT = [[/급여|봉급|월급|국군재정|재정관리/, 'inc', '월급'], [/이자|환급|캐시백/, 'inc', '이자·환급'],
-  [/스타벅스|커피|카페|투썸|메가|이디야|빽다방|베이커리|빵|디저트/, 'exp', '카페·간식'], [/배달|요기요|쿠팡이츠|식당|김밥|치킨|피자|맥도|버거|편의점|GS25|CU|세븐일레븐|이마트24|마트/, 'exp', '식비'],
-  [/택시|카카오T|티머니|코레일|KTX|SRT|버스|지하철|주유|하이패스|고속도로/, 'exp', '교통'], [/SKT|KT|LGU|통신|알뜰폰/, 'exp', '통신'], [/관리비|전기|가스|수도/, 'exp', '주거·관리비'],
-  [/넷플릭스|유튜브|쿠팡와우|멜론|스포티|애플|구글|구독|Claude|OpenAI|ChatGPT/, 'exp', '구독'], [/병원|약국|의원|치과/, 'exp', '의료'], [/쿠팡|무신사|11번가|G마켓|옥션|네이버페이|올리브영|다이소/, 'exp', '쇼핑']];
-function autoCat(x) {
-  for (const r of LG.rules || []) if (r.kw && x.memo.includes(r.kw) && r.type === x.type) return r;
-  for (const [re, ty, cat] of AUTO_CAT) if (ty === x.type && re.test(x.memo)) return { cat };
-  return { cat: x.type === 'inc' ? '기타 수입' : '기타 지출' };
-}
-async function importBank(file) {
-  let rows;
-  try {
-    if (/\.(xlsx?|xlsm)$/i.test(file.name)) { const X = await loadXLSX(); const wb = X.read(await file.arrayBuffer(), { cellDates: true }); rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }); }
-    else { const buf = await file.arrayBuffer(); let txt = new TextDecoder('utf-8').decode(buf); if (txt.includes('�')) txt = new TextDecoder('euc-kr').decode(buf); rows = csvRows(txt.replace(/^﻿/, '')); }
-  } catch (e) { toast(`파일을 읽지 못했어요: ${esc(e.message)}`, 8000); return; }
-  let items;
-  try { items = parseBank(rows); } catch (e) { toast(`${esc(e.message)} — 은행 앱의 '거래내역 → 엑셀/CSV 저장' 파일인지 확인해 주세요`, 9000); return; }
-  if (!items.length) return toast('가져올 거래가 없어요');
-  const key = (x) => `${x.d}|${x.type}|${x.amt}|${x.memo}`;
-  const have = new Set(LG.tx.filter((t) => t.src === 'csv').map((t) => t.key));
-  const fresh = items.filter((x) => !have.has(key(x)));
-  const bank = LG.accts.find((a) => a.kind === 'bank');
-  const lastBal = items.slice().sort((a, b) => a.d.localeCompare(b.d)).filter((x) => x.bal != null).pop();
-  const d0 = items.reduce((m, x) => x.d < m ? x.d : m, '9999'), d1 = items.reduce((m, x) => x.d > m ? x.d : m, '0000');
-  const ok = await modal(`<b>은행 내역 가져오기</b><div class="note">${esc(file.name)} · ${d0} ~ ${d1}<br>거래 ${items.length}건 중 새 거래 <b>${fresh.length}건</b> (이미 가져온 ${items.length - fresh.length}건은 건너뜀)<br>
-    분류는 내용(가게 이름 등)으로 자동으로 붙이고, 모르는 건 '기타' 로 둬요. 나중에 날짜를 눌러 고칠 수 있어요.<br>
-    마통 상환·적금 이체처럼 내 계좌로 옮긴 돈은 '지출' 로 들어가니, 그 거래만 '저축·상환' 으로 바꿔 주세요.${lastBal && bank ? `<br>${esc(bank.name)} 잔액도 ${lastBal.d} 기준 ${fkrw(lastBal.bal)}원으로 넣어요.` : ''}</div>`, [{ label: '취소', ret: false }, { label: `${fresh.length}건 넣기`, ret: true }]);
-  if (!ok) return;
-  for (const x of fresh) { const c = autoCat(x); LG.tx.push({ id: uid(), type: x.type, d: x.d, amt: x.amt, cat: c.cat, memo: x.memo, src: 'csv', key: key(x) }); }
-  if (lastBal && bank) bank.hist = (bank.hist || []).filter((h) => h.d !== lastBal.d).concat({ d: lastBal.d, v: lastBal.bal }).sort((u, v) => u.d.localeCompare(v.d));
-  lgSave(`가계부: 은행 내역 ${fresh.length}건`); ui.month = monthOf(d1); renderPage();
+// 한 달에 한 번: 모든 계좌 잔액을 한 화면에서
+async function balAll() {
+  const A = LG.accts;
+  const r = await modal(`<b>이번 달 잔액 넣기</b><div class="note">은행 앱을 보면서 계좌별 지금 잔액을 넣어요. 비워 두면 그 계좌는 그대로 둬요. 마통은 갚아야 할 금액을 양수로.</div>
+    <div class="field" style="max-width:200px"><input id="baD" type="date" value="${kday()}" style="text-align:left"></div>
+    <div class="balf">${A.map((a) => { const b = acctBal(a); return `<div class="br"><div><b>${esc(a.name)}</b><small>${AKIND[a.kind]}${b.known ? ` · 지난번 ${fman(b.v)} (${b.d.slice(5).replace('-', '/')})` : ''}</small></div><div class="field"><input data-ba="${a.id}" inputmode="numeric" placeholder="${b.known ? Math.round(b.v).toLocaleString('ko-KR') : '잔액'}"><span>원</span></div></div>`; }).join('')}</div>`,
+  [{ label: '취소', ret: null }, { label: '저장', cls: 'pri', value: (root) => ({ d: $('#baD', root).value, v: Object.fromEntries($$('[data-ba]', root).map((i) => [i.dataset.ba, i.value.replace(/[^\d]/g, '')]).filter(([, v]) => v !== '')) }) }],
+  (root) => { $$('[data-ba]', root).forEach((i) => i.oninput = () => { const v = i.value.replace(/[^\d]/g, ''); i.value = v ? (+v).toLocaleString('ko-KR') : ''; }); setTimeout(() => $('[data-ba]', root)?.focus(), 40); });
+  if (!r || !/^\d{4}-\d{2}-\d{2}$/.test(r.d)) return;
+  const ids = Object.keys(r.v); if (!ids.length) return toast('넣은 잔액이 없어요');
+  for (const id of ids) { const a = LG.accts.find((x) => x.id === id); if (a) a.hist = (a.hist || []).filter((h) => h.d !== r.d).concat({ d: r.d, v: +r.v[id] }).sort((u, v) => u.d.localeCompare(v.d)); }
+  lgSave(`자산: ${r.d} 잔액 ${ids.length}개`); toast(`${ids.length}개 계좌 잔액을 저장했어요`); renderPage();
 }
 let assetChart = null;
 function pageAsset(el) {
-  if (!lgLoaded) { el.innerHTML = '<div class="pg"><div class="empty">가계부 불러오는 중…</div></div>'; return; }
+  if (!lgLoaded) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }
   if (assetChart) { assetChart.remove(); assetChart = null; }
-  const today = kday(), m = ui.month || monthOf(today), ms = monthSum(m), pm = monthOf(new Date(Date.parse(m + '-01') - 864e5).toISOString().slice(0, 10)), pms = monthSum(pm);
-  const loans = LG.accts.filter((a) => a.kind === 'loan'), loan = loans.reduce((s, a) => s + acctBal(a).v, 0);
-  const loanMonthStart = loans.reduce((s, a) => s + acctBal(a, `${m}-00`).v, 0);
-  const pay3 = [0, 1, 2].map((k) => { const d = new Date(Date.parse(today.slice(0, 7) + '-01') - k * 28 * 864e5); const mm = d.toISOString().slice(0, 7); return LG.tx.filter((t) => t.type === 'move' && monthOf(t.d) === mm && loans.some((a) => a.id === t.to)).reduce((s, t) => s + t.amt, 0); });
-  const pace = pay3.filter((x) => x > 0).length ? pay3.reduce((a, b) => a + b, 0) / pay3.filter((x) => x > 0).length : 0;
-  const yr = today.slice(0, 4), pens = LG.accts.filter((a) => a.kind === 'pension');
-  const penY = LG.tx.filter((t) => t.type === 'move' && t.d.startsWith(yr) && pens.some((a) => a.id === t.to)).reduce((s, t) => s + t.amt, 0);
-  const nw = netWorth(today), saveRate = ms.inc > 0 ? ms.mv / ms.inc : null;
-  // 달력
-  const y = +m.slice(0, 4), mo = +m.slice(5, 7), first = new Date(Date.UTC(y, mo - 1, 1)), days = new Date(Date.UTC(y, mo, 0)).getUTCDate(), lead = first.getUTCDay();
-  const byDay = {}; for (const t of LG.tx) if (monthOf(t.d) === m) { const k = +t.d.slice(8); (byDay[k] ||= { inc: 0, exp: 0, mv: 0 })[t.type === 'move' ? 'mv' : t.type] += t.amt; }
-  const cells = []; for (let i = 0; i < lead; i++) cells.push('<div class="cd emp"></div>');
-  for (let d = 1; d <= days; d++) {
-    const ds = `${m}-${String(d).padStart(2, '0')}`, x = byDay[d], dow = (lead + d - 1) % 7;
-    cells.push(`<button class="cd${ds === today ? ' today' : ''}${dow === 0 ? ' sun' : dow === 6 ? ' sat' : ''}" data-day="${ds}"><span class="dn">${d}</span>${x?.inc ? `<span class="num inc">+${fman(x.inc)}</span>` : ''}${x?.exp ? `<span class="num">−${fman(x.exp)}</span>` : ''}${x?.mv ? `<span class="num acc">→${fman(x.mv)}</span>` : ''}</button>`);
-  }
-  const catRows = Object.entries(ms.cats).sort((a, b) => b[1] - a[1]);
-  const catMax = catRows[0]?.[1] || 1;
-  const noBal = LG.accts.filter((a) => !acctBal(a).known);
-  el.innerHTML = `<div class="pg"><h2 class="pt">자산 <small>가계부 · 계좌 잔액 · 비공개 저장소(${esc(cfg.repo)})의 ${LG_BR} 브랜치에 저장${ghOn() ? '' : ' — 지금은 이 기기에만'}</small></h2>
-      <div class="tiles">
-        <div class="tile"><small>순자산</small><b class="num ${cls(nw)}">${fman(nw)}</b><em>${noBal.length ? `잔액 안 넣은 계좌 ${noBal.length}개` : '자산 − 대출'}</em></div>
-        <div class="tile"><small>마이너스통장 남은 돈</small><b class="num">${loans.length ? fman(loan) : '–'}</b><em>${loans.length ? `이번 달 ${loanMonthStart - loan > 0 ? '−' + fman(loanMonthStart - loan) : '변화 없음'}${pace > 0 && loan > 0 ? ` · 지금 속도면 약 ${Math.ceil(loan / pace)}개월` : ''}` : ''}</em>${loans.length && loan > 0 && pace > 0 ? `<div class="prog" style="margin-top:6px"><i style="width:${Math.min(100, (loanMonthStart - loan) / pace * 100).toFixed(0)}%"></i></div>` : ''}</div>
-        <div class="tile"><small>${mo}월 수입 · 지출</small><b class="num"><span class="inc">+${fman(ms.inc)}</span> <span style="font-size:15px">−${fman(ms.exp)}</span></b><em>지난달 지출 ${fman(pms.exp)}${pms.exp ? ' (' + fpct(ms.exp / pms.exp - 1, 0) + ')' : ''}</em></div>
-        <div class="tile"><small>${mo}월 저축·상환</small><b class="num acc">${fman(ms.mv)}</b><em>${saveRate == null ? '수입을 넣으면 비율이 나와요' : saveRate <= 1 ? `수입의 ${Math.round(saveRate * 100)}%` : '이번 달 수입보다 많아요 (월급 전이면 정상)'}</em></div>
-        <div class="tile"><small>${yr}년 연금 납입 (세액공제)</small><b class="num">${fman(penY)} <em>/ 600만</em></b><div class="prog" style="margin-top:6px"><i style="width:${Math.min(100, penY / 6e6 * 100).toFixed(0)}%"></i></div><em>예상 환급 ${fman(Math.min(penY, 6e6) * cfg.taxRate)} (${(cfg.taxRate * 100).toFixed(1)}%) · 12/31 입금분까지</em></div>
-      </div></div>
-    <div class="pg"><div class="calhead"><button class="btn2" data-mm="-1">‹</button><h2 class="pt" style="margin:0">${y}년 ${mo}월</h2><button class="btn2" data-mm="1">›</button>${m !== today.slice(0, 7) ? '<button class="btn2" data-mm="0">이번 달</button>' : ''}<span class="grow"></span>
-        <button class="btn2" id="addTx">+ 기록</button>${LG.fixed.length ? `<button class="btn2" id="fixApply" title="고정 항목을 이 달에 넣기">↻ ${mo}월 고정 항목 넣기</button>` : ''}<label class="btn2 file">⇣ 은행 내역 가져오기<input type="file" id="bankFile" accept=".csv,.xls,.xlsx,.txt" hidden></label></div>
-      <div class="cal"><div class="cw">일</div><div class="cw">월</div><div class="cw">화</div><div class="cw">수</div><div class="cw">목</div><div class="cw">금</div><div class="cw">토</div>${cells.join('')}</div>
-      <div class="legend"><span><b class="inc">+ 수입</b></span><span><b>− 지출</b></span><span><b class="acc">→ 저축·상환</b> (마통·적금·연금으로 옮긴 돈 — 지출 아님)</span></div></div>
-    <div class="pg asplit"><div><h2 class="pt">${mo}월 지출 분류 <small>${fkrw(ms.exp)}원</small></h2>${catRows.length ? catRows.map(([c, v]) => `<div class="cbar"><span>${esc(c)}</span><div><i style="width:${(v / catMax * 100).toFixed(1)}%"></i></div><span class="num">${fman(v)}</span></div>`).join('') : '<div class="empty">이 달 지출 기록이 없어요</div>'}</div>
-      <div><h2 class="pt">매달 고정 항목 <small>월급 · 적금 · 연금 · 고정비</small><button class="btn2 sm" id="addFix" style="margin-left:auto">+ 넣기</button></h2>${LG.fixed.length ? LG.fixed.slice().sort((a, b) => a.day - b.day).map((f) => { const a = LG.accts.find((x) => x.id === f.to); return `<button class="fxrow" data-fx="${f.id}"><span class="num mute">${f.day}일</span><span>${esc(f.type === 'move' ? (a ? a.name : '이체') : f.cat)}${f.memo ? ` <span class="mute">${esc(f.memo)}</span>` : ''}</span><span class="num ${f.type === 'inc' ? 'inc' : f.type === 'move' ? 'acc' : ''}">${f.type === 'inc' ? '+' : f.type === 'move' ? '→' : '−'}${fman(f.amt)}</span></button>`; }).join('') : '<div class="note">예: 25일 월급 · 26일 적금 10만 · 26일 연금저축 10만 · 마통 상환</div>'}</div></div>
-    <div class="pg"><h2 class="pt">계좌 잔액 <small>잔액은 직접 넣고, 그 뒤 '저축·상환' 기록만큼 자동으로 움직여요</small><button class="btn2 sm" id="addAcct" style="margin-left:auto">+ 계좌</button></h2>
-      <div class="tbody" style="padding:0"><table class="t"><thead><tr><th class="l">계좌</th><th class="l">종류</th><th>잔액</th><th class="l">직접 넣은 날</th><th>이번 달 변화</th><th></th></tr></thead><tbody>${LG.accts.map((a) => { const b = acctBal(a), s = acctBal(a, `${m}-00`); const ch = b.v - s.v;
-        return `<tr><td class="l"><b>${esc(a.name)}</b></td><td class="l mute">${AKIND[a.kind]}</td><td class="num">${b.known ? (a.kind === 'loan' ? '<span class="dn">−</span>' : '') + fkrw(b.v) : '<span class="mute">안 넣음</span>'}</td><td class="l num mute">${b.d || '–'}</td><td class="num">${b.known && s.known && ch ? `<span class="${(a.kind === 'loan' ? -ch : ch) > 0 ? 'inc' : ''}">${ch > 0 ? '+' : '−'}${fman(Math.abs(ch))}</span>` : '–'}</td><td><button class="btn2 sm" data-bal="${a.id}">${b.known ? '잔액 갱신' : '잔액 넣기'}</button></td></tr>`; }).join('')}</tbody></table></div>
-      <div id="assetChart"></div><div class="legend"><span><i style="background:var(--accent)"></i>순자산</span><span><i style="background:var(--dn)"></i>마통 남은 돈</span><span class="mute">월말 기준 · 잔액을 넣은 달부터</span></div></div>
-    <div class="pg"><details class="sec in"><summary>쓰는 법 · 은행 연결</summary><div class="note md" style="max-width:none">
-      <p><b>하루 기록</b> — 달력의 날짜를 누르거나 '+ 기록'. 지출 · 수입 · 저축·상환 중 하나로 넣어요. 마통 상환이나 적금·연금 납입은 '저축·상환' 으로 넣어야 지출로 세지 않고 그 계좌 잔액이 움직여요.</p>
-      <p><b>은행 내역</b> — 하나은행 앱·인터넷뱅킹의 '거래내역 조회 → 엑셀(또는 CSV) 저장' 파일을 '은행 내역 가져오기' 로 넣으면 한 번에 들어가요. 같은 거래는 두 번 들어가지 않아요. 개인이 자기 계좌를 프로그램으로 바로 읽는 은행 API 는 사업자용(오픈뱅킹·마이데이터)이라 쓸 수 없어서, 한 달에 한 번 파일로 가져오는 방식이에요.</p>
-      <p><b>저장</b> — 이 기록은 공개 페이지(이 사이트)가 아니라 비공개 저장소 ${esc(cfg.repo)} 의 ${LG_BR} 브랜치에만 저장돼요. 토큰은 이 기기 브라우저에만 있어요.</p>
-      <p><b>세액공제율</b> — 총급여 5,500만원 이하 16.5%, 초과 13.2%. 설정(⚙)에서 바꿀 수 있어요.</p></div></details></div>`;
-  $$('[data-mm]', el).forEach((b) => b.onclick = () => { const k = +b.dataset.mm; if (!k) ui.month = null; else { const d = new Date(Date.UTC(y, mo - 1 + k, 1)); ui.month = d.toISOString().slice(0, 7); } pageAsset(el); });
-  $$('[data-day]', el).forEach((b) => b.onclick = () => dayModal(b.dataset.day));
+  const today = kday(), eom = (y, m) => new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
+  const loans = LG.accts.filter((a) => a.kind === 'loan'), loanAt = (d) => loans.reduce((s, a) => s + acctBal(a, d).v, 0);
+  const dates = [...new Set(LG.accts.flatMap((a) => (a.hist || []).map((h) => h.d)))].sort();
+  const lastD = dates[dates.length - 1], gap = lastD ? Math.round((Date.parse(today) - Date.parse(lastD)) / 864e5) : null;
+  const nw = netWorth(today), t0 = new Date(Date.parse(today));
+  const pmEnd = eom(t0.getUTCFullYear(), t0.getUTCMonth() - 1), nwPrev = dates.some((d) => d <= pmEnd) ? netWorth(pmEnd) : null;
+  // 마통 상환
+  const loanNow = loanAt(today), loanStart = loans.length ? Math.max(loanNow, ...dates.map(loanAt)) : 0, paid = loanStart - loanNow;
+  const ends = []; for (let k = 3; k >= 0; k--) ends.push(k ? eom(t0.getUTCFullYear(), t0.getUTCMonth() - k) : today);
+  const drops = ends.slice(1).map((d, i) => dates.some((x) => x <= ends[i]) ? loanAt(ends[i]) - loanAt(d) : null).filter((x) => x != null && x > 0);
+  const pace = drops.length ? drops.reduce((a, b) => a + b, 0) / drops.length : 0, left = pace > 0 ? Math.ceil(loanNow / pace) : null;
+  const doneAt = left != null ? (() => { const d = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + left, 1)); return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월`; })() : null;
+  const pct = loanStart > 0 ? paid / loanStart : 0;
+  const legacy = (LG.tx || []).length;
+  el.innerHTML = `${!lastD || gap > 25 ? `<div class="nudge"><div><b>${lastD ? `잔액을 넣은 지 ${gap}일 지났어요` : '처음이에요 — 계좌 잔액을 한 번 넣어 주세요'}</b><div class="note" style="color:var(--fg2)">한 달에 한 번, 월급날 즈음 5분이면 충분해요.</div></div><button class="btn2 pri" id="balAll">잔액 한 번에 넣기</button></div>` : ''}
+    <div class="nwhero">
+      <div class="pg"><h2 class="pt">순자산</h2><p class="sub">모든 계좌 − 마통</p><div class="bigv num">${dates.length ? (nw < 0 ? '−' : '') + fkrw(Math.abs(nw)) + '원' : '–'}</div>
+        <div class="note">${nwPrev != null ? `지난달 말보다 <b class="${nw - nwPrev > 0 ? 'up' : nw - nwPrev < 0 ? 'dn' : ''}">${nw - nwPrev > 0 ? '+' : nw - nwPrev < 0 ? '−' : ''}${fman(Math.abs(nw - nwPrev))}</b>` : '다음 달부터 변화가 보여요'}${lastD ? ` · ${lastD.slice(5).replace('-', '/')} 기준` : ''}</div>
+        <p class="note" style="margin:10px 0 0">지금은 마이너스여도 괜찮아요. 매달 이 숫자가 <b>올라가는지</b>만 보면 돼요.</p></div>
+      <div class="pg payoff"><h2 class="pt">마이너스통장 상환</h2>${loans.length && loanStart > 0 ? `<p class="sub">처음 기록 ${fman(loanStart)} 중</p>
+        <div class="bigv num">${Math.round(pct * 100)}% <span style="font-size:17px;font-weight:600" class="mute">갚음</span></div>
+        <div class="prog"><i style="width:${Math.max(2, pct * 100).toFixed(1)}%"></i></div>
+        <div class="pr"><span>갚은 돈 <b class="num" style="color:var(--fg)">${fman(paid)}</b></span><span>남은 돈 <b class="num" style="color:var(--fg)">${fman(loanNow)}</b></span></div>
+        <p class="note" style="margin:10px 0 0">${loanNow <= 0 ? '다 갚았어요 🎉 이제 비상금 → 연금저축·ISA 순서로 넘어가요.' : left != null ? `최근 한 달 평균 ${fman(pace)}씩 줄었어요 → 이 속도면 약 <b>${left}개월</b> 뒤 (${doneAt}) 끝나요.` : '두 달 이상 잔액을 넣으면 끝나는 시점을 계산해 드려요.'}</p>`
+        : `<p class="sub">마통 잔액을 넣으면 얼마나 갚았는지 보여 드려요.</p>${loans.length ? '' : '<button class="btn2" id="addLoan">마통 계좌 추가</button>'}`}</div>
+    </div>
+    <div class="pg"><h2 class="pt">순자산 흐름 <small>월말 기준</small></h2><div id="assetChart"></div><div class="legend"><span><i style="background:var(--accent)"></i>순자산</span>${loans.length ? '<span><i style="background:var(--dn)"></i>마통 남은 돈</span>' : ''}</div></div>
+    <div class="pg"><div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:4px"><h2 class="pt" style="margin:0">계좌</h2><div class="row"><button class="btn2 sm" id="addAcct">+ 계좌</button>${lastD && gap <= 25 ? '<button class="btn2 sm pri" id="balAll2">잔액 한 번에 넣기</button>' : ''}</div></div>
+      <p class="sub">누르면 이름·종류를 바꾸거나 날짜를 골라 잔액을 넣을 수 있어요</p>
+      <div class="alist">${LG.accts.map((a) => { const b = acctBal(a), h = a.hist || [], p = h.length > 1 ? h[h.length - 2].v : null, ch = b.known && p != null ? b.v - p : null;
+        return `<button class="arow" data-bal="${a.id}"><div><b>${esc(a.name)}</b><small>${AKIND[a.kind]}${b.d ? ` · ${b.d.slice(2).replace(/-/g, '.')}` : ''}</small></div><span class="v num">${b.known ? (a.kind === 'loan' ? '−' : '') + fkrw(b.v) + '원' : '<span class="mute" style="font-weight:500">안 넣음</span>'}${ch ? `<small class="${(a.kind === 'loan' ? -ch : ch) > 0 ? 'ok' : 'mute'}">지난번보다 ${ch > 0 ? '+' : '−'}${fman(Math.abs(ch))}</small>` : ''}</span><span class="mute">›</span></button>`; }).join('')}</div></div>
+    <div class="pg"><details class="sec in"><summary>이 탭은 어떻게 써요?</summary><div class="note md" style="max-width:none;margin-top:8px">
+      <p>하루하루 지출은 은행 앱이 자동으로 정리해 주니 여기서는 따로 적지 않아요. 여기는 <b>한 달에 한 번 돈이 잘 가고 있는지</b>만 확인하는 곳이에요.</p>
+      <p>월급날 즈음 '잔액 한 번에 넣기'로 계좌별 잔액만 넣으면 순자산 흐름과 마통 상환 진행이 자동으로 그려져요.</p>
+      <p>기록은 이 공개 사이트가 아니라 비공개 저장소 ${esc(cfg.repo)} 의 ${LG_BR} 브랜치에만 저장돼요.${legacy ? ` 예전에 넣은 가계부 기록 ${legacy}건도 그대로 남아 있어요 (설정 → 자산 기록 내려받기).` : ''}</p></div></details></div>`;
   $$('[data-bal]', el).forEach((b) => b.onclick = () => editBal(b.dataset.bal));
-  $$('[data-fx]', el).forEach((b) => b.onclick = () => editFixed(b.dataset.fx));
-  $('#addTx').onclick = () => editTx(null, m === today.slice(0, 7) ? today : `${m}-01`);
-  $('#addFix').onclick = () => editFixed(null);
-  $('#fixApply') && ($('#fixApply').onclick = () => applyFixed(m));
-  $('#bankFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBank(f); };
+  $('#balAll') && ($('#balAll').onclick = balAll); $('#balAll2') && ($('#balAll2').onclick = balAll);
   $('#addAcct').onclick = () => { const a = { id: uid(), name: '새 계좌', kind: 'saving', hist: [] }; LG.accts.push(a); lgSave('자산: 계좌'); editBal(a.id); };
-  // 순자산 · 마통 그래프 (월말)
-  const firstD = LG.accts.flatMap((a) => (a.hist || []).map((h) => h.d)).sort()[0];
-  if (LC && firstD) {
-    const pts = []; let d = new Date(Date.UTC(+firstD.slice(0, 4), +firstD.slice(5, 7) - 1, 1));
-    while (true) { const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10), e2 = end > today ? today : end; pts.push({ d: e2, nw: netWorth(e2), loan: loans.reduce((s, a) => s + acctBal(a, e2).v, 0) }); if (end >= today) break; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); }
-    assetChart = LC.createChart($('#assetChart'), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--num'), fontSize: 11 },
-      grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderColor: cssv('--line') }, timeScale: { borderColor: cssv('--line') }, localization: { locale: 'ko-KR', priceFormatter: (v) => fman(v) } });
+  $('#addLoan') && ($('#addLoan').onclick = () => { const a = { id: uid(), name: '마이너스통장', kind: 'loan', hist: [] }; LG.accts.push(a); lgSave('자산: 계좌'); editBal(a.id); });
+  if (LC && dates.length) {
+    const pts = []; let d = new Date(Date.UTC(+dates[0].slice(0, 4), +dates[0].slice(5, 7) - 1, 1));
+    while (true) { const end = eom(d.getUTCFullYear(), d.getUTCMonth()), e2 = end > today ? today : end; pts.push({ d: e2, nw: netWorth(e2), loan: loanAt(e2) }); if (end >= today) break; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); }
+    assetChart = LC.createChart($('#assetChart'), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--ui'), fontSize: 11, attributionLogo: false },
+      grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false }, localization: { locale: 'ko-KR', priceFormatter: (v) => fman(v) } });
     const T = (s) => Date.parse(s) / 1000;
-    assetChart.addSeries(LC.LineSeries, { color: cssv('--accent'), lineWidth: 2, priceLineVisible: false, title: '순자산' }).setData(pts.map((p) => ({ time: T(p.d), value: p.nw })));
-    if (loans.length) assetChart.addSeries(LC.LineSeries, { color: cssv('--dn'), lineWidth: 2, priceLineVisible: false, title: '마통' }).setData(pts.map((p) => ({ time: T(p.d), value: p.loan })));
+    const nwS = assetChart.addSeries(LC.LineSeries, { color: cssv('--accent'), lineWidth: 3, priceLineVisible: false, pointMarkersVisible: true, title: '순자산' });
+    nwS.setData(pts.map((p) => ({ time: T(p.d), value: p.nw })));
+    if (loans.length) assetChart.addSeries(LC.LineSeries, { color: cssv('--dn'), lineWidth: 2, lineStyle: 2, priceLineVisible: false, pointMarkersVisible: true, title: '마통' }).setData(pts.map((p) => ({ time: T(p.d), value: p.loan })));
+    nwS.createPriceLine({ price: 0, color: cssv('--faint'), lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
     assetChart.timeScale().fitContent();
-  } else { const c = $('#assetChart'); c.style.height = 'auto'; c.innerHTML = '<div class="empty">계좌 잔액을 한 번 넣으면 순자산·마통 그래프가 생겨요.</div>'; }
+  } else { const c = $('#assetChart'); c.style.height = 'auto'; c.innerHTML = '<div class="empty">잔액을 한 번 넣으면 그래프가 생겨요.</div>'; }
 }
+
 
 // ───────────────────────────── 검증 지도 (공개 research.json)
 const LAB_ORDER = ['run', 'keep', 'hold', 'no'];
@@ -773,19 +806,16 @@ function pageLab(el) {
 // ───────────────────────────── 설정
 function setPanel(body) {
   body.innerHTML = `<div class="set">
-    <section><h3>GitHub 연결 (봇 기록 · 시황 · 가계부)</h3>
+    <section><h3>GitHub 연결 (봇 기록 · 시장 지표 · 뉴스 · 자산)</h3>
       <div class="lbl">저장소 주인 (GitHub 아이디)</div><div class="field"><input id="sOwner" value="${esc(cfg.owner)}" style="text-align:left" autocomplete="off"></div>
       <div class="row"><div style="flex:2"><div class="lbl">저장소 (비공개)</div><div class="field"><input id="sRepo" value="${esc(cfg.repo)}" style="text-align:left"></div></div><div style="flex:1"><div class="lbl">브랜치</div><div class="field"><input id="sBranch" value="${esc(cfg.branch)}" style="text-align:left"></div></div></div>
       <div class="lbl">토큰 (Fine-grained · 이 저장소만 · Contents 읽기·쓰기)</div><div class="field"><input id="sToken" type="password" value="${esc(cfg.token)}" style="text-align:left" autocomplete="off"></div>
       <div class="note">토큰은 이 기기의 브라우저에만 저장돼요. 공용 PC 에서는 넣지 마세요.</div>
-      <div class="row"><button class="btn2" id="sSave">저장하고 연결</button><span class="note" id="sMsg"></span></div></section>
+      <div class="row"><button class="btn2 pri" id="sSave">저장하고 연결</button><span class="note" id="sMsg"></span></div></section>
     <section><h3>화면</h3>
       <div class="lbl">테마</div><div class="seg" id="sTheme">${[['system', '시스템'], ['light', '밝게'], ['dark', '어둡게']].map(([k, v]) => `<button data-th="${k}" class="${cfg.theme === k ? 'on' : ''}">${v}</button>`).join('')}</div></section>
-    <section><h3>자산</h3>
-      <div class="lbl">연금 세액공제율 (작년 총급여 5,500만원 이하 16.5% · 초과 13.2%)</div><div class="seg" id="sTax">${[[0.165, '16.5%'], [0.132, '13.2%']].map(([k, v]) => `<button data-tax="${k}" class="${cfg.taxRate === k ? 'on' : ''}">${v}</button>`).join('')}</div>
-      <div class="lbl">분류 (쉼표로 구분)</div><div class="lbl">지출</div><textarea id="sCatE">${esc((LG?.cats.exp || DEF_CATS.exp).join(', '))}</textarea><div class="lbl">수입</div><textarea id="sCatI">${esc((LG?.cats.inc || DEF_CATS.inc).join(', '))}</textarea>
-      <div class="row"><button class="btn2" id="sCatSave">분류 저장</button><button class="btn2" id="sLgExport">가계부 내려받기 (JSON)</button></div></section>
-    <section><h3>연결 점검</h3><button class="btn2" id="sDiag">점검</button><div id="diag" class="note num"></div></section></div>`;
+    <section><h3>자산</h3><div class="row"><button class="btn2" id="sLgExport">자산 기록 내려받기 (JSON)</button></div><div class="note">예전 가계부 기록까지 모두 들어 있어요.</div></section>
+    <section><h3>연결 점검</h3><div class="row"><button class="btn2" id="sDiag">점검</button><button class="btn2" id="sReload">지금 새로 읽기</button></div><div id="diag" class="note num"></div></section></div>`;
   $('#sSave').onclick = async () => {
     Object.assign(cfg, { owner: $('#sOwner').value.trim(), repo: $('#sRepo').value.trim(), branch: $('#sBranch').value.trim() || 'main', token: $('#sToken').value.trim() });
     saveCfg(); $('#sMsg').textContent = '확인 중…';
@@ -793,41 +823,46 @@ function setPanel(body) {
     catch (e) { $('#sMsg').textContent = '실패: ' + e.message; }
   };
   $$('#sTheme button').forEach((b) => b.onclick = () => { cfg.theme = b.dataset.th; saveCfg(); applyTheme(); setPanel(body); renderPage(); });
-  $$('#sTax button').forEach((b) => b.onclick = () => { cfg.taxRate = +b.dataset.tax; saveCfg(); setPanel(body); renderPage(); });
-  $('#sCatSave').onclick = () => { if (!LG) return; const sp = (s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))]; LG.cats = { exp: sp($('#sCatE').value), inc: sp($('#sCatI').value) }; lgSave('가계부: 분류'); toast('분류를 저장했어요'); renderPage(); };
   $('#sLgExport').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(LG, null, 1)], { type: 'application/json' })); a.download = `ledger-${kday()}.json`; a.click(); };
+  $('#sReload').onclick = async () => { $('#diag').textContent = '읽는 중…'; ui.sig = ''; await loadShared(); $('#diag').textContent = '새로 읽었어요'; };
   $('#sDiag').onclick = async () => {
     const out = [], ok = (b) => b ? '✔' : '✘';
     out.push(`${ok(ghOn() && (await gh('').then((r) => r.ok).catch(() => false)))} GitHub 저장소 ${esc(cfg.owner)}/${esc(cfg.repo)}`);
-    out.push(`${ok(ghOn() && (await ghApi(`git/ref/heads/${LG_BR}`).then((r) => r.ok).catch(() => false)))} 가계부 브랜치 ${LG_BR} ${lgDirty ? '(올리지 못한 변경 있음)' : ''}`);
-    out.push(`${ok(!!BOT)} 봇 기록 · ${ok(!!MACRO)} 세계 시장 지표 · ${ok(!!MKT)} 코인 숫자 · ${ok(!!CL)} Claude 계좌`);
+    out.push(`${ok(ghOn() && (await ghApi(`git/ref/heads/${LG_BR}`).then((r) => r.ok).catch(() => false)))} 자산 브랜치 ${LG_BR} ${lgDirty ? '(올리지 못한 변경 있음)' : ''}`);
+    out.push(`${ok(!!MACRO)} 시장 지표 ${MACRO ? `(${MACRO.items.length}개 · ${ago(MACRO.t)})` : ''} · ${ok(!!NEWS)} 뉴스 ${NEWS ? `(${ago(NEWS.t)})` : ''}`);
+    out.push(`${ok(!!BOT)} 봇 기록 · ${ok(!!MKT)} 코인 숫자 · ${ok(!!CL)} Claude 계좌 · ${ok(!!LEARN)} 경제 공부`);
     $('#diag').innerHTML = out.join('<br>');
   };
 }
 
-// ───────────────────────────── 페이지 (자동매매 · 시황 · 자산 · 검증)
-const PAGES = ['auto', 'mkt', 'asset', 'lab'];
-const OLD = { trade: 'auto', bot: 'auto', perf: 'auto' };
+// ───────────────────────────── 페이지 (오늘 · 자동매매 · 자산 · 검증)
+const PAGES = ['home', 'auto', 'asset', 'lab'];
+const OLD = { mkt: 'home', trade: 'auto', bot: 'auto', perf: 'auto' };
+const ICON = {
+  home: '<path d="M3 12l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  auto: '<path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/>',
+  asset: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16" cy="14.5" r="1.3"/>',
+  lab: '<path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A1.6 1.6 0 0 0 5.9 21h12.2a1.6 1.6 0 0 0 1.4-2.5L14 9V3"/><path d="M7.5 15h9"/>',
+};
+const PNAME = { home: '오늘', auto: '자동매매', asset: '자산', lab: '검증' };
 function setPage(p) {
   p = OLD[p] || p;
-  if (!PAGES.includes(p)) p = 'auto';
+  if (!PAGES.includes(p)) p = 'home';
   ui.page = p;
   for (const k of PAGES) $('#pg-' + k).hidden = k !== p;
-  if (p === 'mkt' && BRIEFS.length) { cfg.seenBrief = Math.max(...BRIEFS.map((x) => x.t)); saveCfg(); }
+  if (p === 'home' && BRIEFS.length) { cfg.seenBrief = Math.max(...BRIEFS.map((x) => x.t)); saveCfg(); }
   renderNav(); renderPage(); window.scrollTo({ top: 0 });
 }
 function renderNav() {
-  const nb = BRIEFS.filter((x) => x.kind !== 'review' && x.t > (cfg.seenBrief || 0)).length;
-  const lab = { auto: '자동매매', mkt: '시황', asset: '자산', lab: '검증' }, cnt = { mkt: ui.page === 'mkt' ? 0 : nb };
-  $$('#pnav button').forEach((b) => { const k = b.dataset.page; b.classList.toggle('on', k === ui.page); b.innerHTML = lab[k] + (cnt[k] ? `<span class="badge" title="새 글">${cnt[k]}</span>` : ''); });
-}
-function renderTop() {
-  const x0 = BOT?.rows?.[0]?.last;
-  $('#btcF').innerHTML = x0 ? (x0.btc_filter_4h === 'True' ? '<span class="up">켜짐</span>' : '<span class="dn">꺼짐</span>') : MKT?.btc_filter ? (MKT.btc_filter.on ? '<span class="up">켜짐</span>' : '<span class="dn">꺼짐</span>') : '–';
+  const nb = BRIEFS.filter((x) => x.kind !== 'review' && x.t > (cfg.seenBrief || 0)).length, cnt = { home: ui.page === 'home' ? 0 : nb };
+  const btn = (k, mob) => `<button data-page="${k}" class="${k === ui.page ? 'on' : ''}" aria-current="${k === ui.page ? 'page' : 'false'}">${mob ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>` : ''}${PNAME[k]}${cnt[k] ? `<span class="badge" title="새 브리핑">${cnt[k]}</span>` : ''}</button>`;
+  $('#tabs').innerHTML = PAGES.map((k) => btn(k, false)).join('');
+  $('#bnav').innerHTML = PAGES.map((k) => btn(k, true)).join('');
+  $$('#tabs [data-page], #bnav [data-page]').forEach((b) => b.onclick = () => { const p = b.dataset.page; if (p === ui.page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } history.pushState(null, '', '#' + p); setPage(p); });
 }
 function renderPage() {
-  if (ui.page === 'auto') pageAuto($('#pg-auto'));
-  else if (ui.page === 'mkt') pageMkt($('#pg-mkt'));
+  if (ui.page === 'home') pageHome($('#pg-home'));
+  else if (ui.page === 'auto') pageAuto($('#pg-auto'));
   else if (ui.page === 'asset') pageAsset($('#pg-asset'));
   else if (ui.page === 'lab') pageLab($('#pg-lab'));
 }
@@ -837,24 +872,24 @@ function bind() {
   const closeSet = () => { $('#setDrawer').hidden = true; };
   $('#gearBtn').onclick = openSet; $('#setClose').onclick = closeSet;
   $('#setDrawer').addEventListener('pointerdown', (e) => { if (e.target.id === 'setDrawer') closeSet(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSet(); });
-  $$('#pnav button').forEach((b) => b.onclick = () => { const p = b.dataset.page; if (p === ui.page) return; history.pushState(null, '', '#' + p); setPage(p); });
-  window.addEventListener('popstate', () => setPage(location.hash.slice(1) || 'auto'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSet(); const m = $('#modalRoot .modal'); if (m) m.click(); } });
+  window.addEventListener('popstate', () => setPage(location.hash.slice(1) || 'home'));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (cfg.theme === 'system') renderPage(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ghOn()) { loadShared(); if (!lgDirty && ui.page === 'asset') lgPull().then(() => ui.page === 'asset' && renderPage()); } });
 }
 async function loadStatic() {
   const get = (f) => fetch(f, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null);
-  const [b, l] = await Promise.all([get('bands.json'), get('research.json')]);
+  const [b, l, n] = await Promise.all([get('bands.json'), get('research.json'), get('learn.json')]);
   if (b) BANDS = b;
   if (l) LAB = l;
-  if (ui.page === 'auto' || ui.page === 'lab') renderPage();
+  if (n) LEARN = n;
+  if (ui.page !== 'asset') renderPage();
 }
 async function start() {
   applyTheme(); bind();
-  setPage(location.hash.slice(1) || 'auto');
-  setSync(ghOn() ? 'wait' : '', ghOn() ? '저장소 확인 중' : '⚙ 설정에서 GitHub 연결');
-  if (!ghOn()) setTimeout(() => toast('봇 기록·시황·가계부를 보려면 오른쪽 위 ⚙ 설정에서 GitHub 를 연결하세요', 7000), 1200);
+  setPage(location.hash.slice(1) || 'home');
+  setSync(ghOn() ? 'wait' : '', ghOn() ? '읽는 중' : '⚙ 에서 GitHub 연결');
+  if (!ghOn()) setTimeout(() => toast('오른쪽 위 ⚙ 설정에서 GitHub 를 연결하면 시장 지표·뉴스·봇 기록이 보여요', 7000), 1200);
   loadStatic(); loadShared();
   await lgPull(); if (ui.page === 'asset') renderPage();
   setInterval(loadShared, 5 * 60000);
