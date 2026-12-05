@@ -233,31 +233,202 @@ const KIND = { morning: '아침', evening: '저녁', review: '주간' };
 const moodCls = (m) => m === '강세' ? 'up' : m === '약세' ? 'dn' : 'acc';
 const fmtM = (x, it) => x == null || !isFinite(x) ? '–' : it.unit === '%' ? x.toFixed(2) + '%' : (it.unit === '$' ? '$' : '') + x.toLocaleString('en-US', { minimumFractionDigits: it.dec, maximumFractionDigits: it.dec }) + (it.unit === '원' || it.unit === '엔' ? it.unit : '');
 const M = (k) => MACRO?.items?.find((x) => x.k === k);
-// 지표 설명 — 무엇인지 · 어떻게 읽는지
+// 지표 설명 (v3.2 전문판) — [정의 · 움직이는 요인 · 읽는 법]
 const INFO = {
-  spx: ['미국 대표 기업 500곳의 주가를 합친 지수예요. 미국 주식시장 전체의 체온계예요.', '하루 ±1% 는 흔하고, ±2% 넘으면 큰 날이에요.'],
-  ndx: ['나스닥에 상장된 큰 회사 100곳 (애플·엔비디아·마이크로소프트 등 기술주 중심)이에요.', '기술주·AI 분위기를 보여주고, 비트코인과 같이 움직이는 날이 많아요.'],
-  dji: ['오래된 미국 대형 우량주 30곳의 지수예요.', '기술주 비중이 낮아서 나스닥과 다르게 움직이는 날이 있어요.'],
-  sox: ['미국에 상장된 반도체 회사 30곳의 지수예요.', '삼성전자·SK하이닉스가 다음 날 따라 움직이는 경우가 많아요.'],
-  vix: ['S&P 500 옵션 값으로 계산한 "앞으로 30일 동안 시장이 얼마나 출렁일지" 예상치예요.', '15 아래 아주 차분 · 20 근처 보통 · 30 넘으면 공포. 하루에 20% 넘게 뛰면 시장이 놀란 거예요.'],
-  us10y: ['미국 정부가 10년 동안 돈을 빌릴 때 내는 이자예요. 세계 모든 금리의 기준이에요.', '오르면 기술주·코인에 부담, 내리면 숨통이 트여요. 한 달에 0.3%p 넘게 움직이면 큰 변화예요.'],
-  us2y: ['미국 2년 국채 금리예요. 앞으로 연준이 기준금리를 어떻게 할지 예상을 가장 빨리 반영해요.', '뚝 떨어지면 "곧 금리를 내리겠구나", 오르면 "더 오래 높게 두겠구나"라는 뜻이에요.'],
-  dxy: ['달러를 유로·엔·파운드 등 6개 통화와 비교한 값이에요.', '오르면(달러 강세) 신흥국·원자재·코인에 부담, 내리면 위험자산에 우호적이에요.'],
-  usdkrw: ['1달러를 사려면 몇 원이 필요한지예요.', '오르면 원화 약세 — 외국인이 한국 주식을 파는 날과 겹치기 쉽고, 미국 주식을 살 때 더 비싸져요.'],
-  usdjpy: ['1달러를 사려면 몇 엔이 필요한지예요.', '숫자가 며칠 새 크게 떨어지면(엔 급강세) "엔 캐리 청산"으로 세계 증시·코인이 흔들릴 수 있어요.'],
-  gold: ['금 선물 가격 (1온스, 달러)이에요. 위기와 물가 상승 때 돈이 피하는 곳이에요.', '주식이 빠지는데 금이 오르면 불안한 돈이 안전한 곳으로 가는 중이에요.'],
-  wti: ['미국 서부 텍사스산 원유 가격 (1배럴, 달러)이에요.', '많이 오르면 물가가 올라 금리 인하가 어려워져요. 중동 뉴스가 나오면 먼저 보세요.'],
-  kospi: ['한국 유가증권시장 전체 지수예요.', '외국인 비중이 커서 원/달러와 반대로 움직이는 날이 많아요.'],
-  kosdaq: ['한국 코스닥 시장 지수예요. 바이오·2차전지·중소형 기술주가 많아요.', '코스피보다 더 크게 출렁여요.'],
-  nikkei: ['일본 대표 기업 225곳의 지수예요.', '엔화가 약하면 수출 기업이 좋아져 오르는 경향이 있어요.'],
-  shcomp: ['중국 상하이 증시 전체 지수예요.', '중국 경기·정책 뉴스에 반응해요. 원자재·한국 수출주와도 연결돼요.'],
-  btc: ['비트코인 (바이낸스 USDT 가격)이에요. 24시간 쉬지 않고 거래돼요.', '"오늘" 은 한국시간 오전 9시부터의 변화예요. 나스닥과 비슷하게 움직이는 날이 많아요.'],
-  eth: ['이더리움 (바이낸스 USDT 가격)이에요.', '비트코인보다 더 크게 출렁이는 편이에요.'],
-  aapl: ['아이폰·맥·서비스(앱스토어 등)를 파는 회사예요.', ''], msft: ['윈도우·오피스·클라우드(애저)·AI 를 하는 회사예요.', ''], nvda: ['AI 학습에 쓰는 GPU 를 만드는 회사예요. AI 투자 분위기의 바로미터예요.', ''],
-  googl: ['구글 검색·유튜브·클라우드를 가진 알파벳이에요.', ''], amzn: ['온라인 쇼핑과 클라우드(AWS)의 아마존이에요.', ''], meta: ['페이스북·인스타그램·왓츠앱의 메타예요.', ''],
-  tsla: ['전기차·에너지 저장·자율주행의 테슬라예요. 크게 출렁이는 종목이에요.', ''], avgo: ['AI 용 맞춤 칩·네트워크 칩을 만드는 브로드컴이에요.', ''], tsm: ['세계 최대 반도체 위탁생산 회사 TSMC (미국 상장 주식)예요.', ''],
-  sec: ['메모리 반도체·스마트폰·가전의 삼성전자예요. 코스피에서 가장 큰 회사예요.', ''], skh: ['메모리 반도체(HBM 등)의 SK하이닉스예요. AI 메모리 수요에 민감해요.', ''],
+  spx: ['미국 대형주 500종목의 유동주식 시가총액 가중 지수. 미국 상장 주식 시가총액의 약 80%.', '주가 = 이익(EPS) × 밸류에이션(PER). 단기는 금리·위험 프리미엄이 PER 을, 몇 분기 단위로는 실적 전망이 EPS 를 움직여요. 상위 10종목 비중이 커서 빅테크 실적 민감도가 높아요.', '장기 추세는 200일선 위·아래로, 위험은 20일 실현 변동성과 VIX 를 같이 봐요. 고점 대비 −10% 조정 · −20% 약세장. 아래 역사 기준표는 1950년 이후 같은 위치에서의 이후 수익이에요.'],
+  ndx: ['나스닥 상장 비금융 대형 100종목의 수정 시가총액 가중 지수 (기술·커뮤니케이션·경기소비재 중심).', 'AI·반도체 투자 사이클, 메가캡 실적, 실질금리(장기 성장주의 할인율).', 'S&P500 대비 베타 약 1.2. 실질금리가 빠르게 오르는 구간에 상대적으로 약해요. 비트코인과 60일 상관도 같이 보세요.'],
+  dji: ['미국 우량 30종목의 가격 가중 지수 — 시가총액이 아니라 주가가 높은 종목 비중이 커요.', '산업재·금융·헬스케어 비중이 높아요.', 'S&P500·나스닥과 벌어지면 업종 순환(기술주 ↔ 경기·가치주) 신호로 봐요.'],
+  sox: ['필라델피아 반도체 지수 — 미국 상장 반도체 30종목 (설계·장비·파운드리·메모리).', '반도체 재고 사이클, 클라우드 기업 설비투자(capex) 전망, 메모리 가격, 수출 규제.', '시장 대비 베타 1.5 안팎의 고변동 업종. 삼성전자·SK하이닉스의 다음 날 방향을 미리 보여주는 지표로 많이 써요.'],
+  vix: ['S&P500 옵션(만기 23~37일) 가격에서 역산한 앞으로 30일 기대 변동성 (연율, %). CBOE 산출.', '헤지 수요(옵션 매수), 최근 실현 변동성, 예정된 이벤트(FOMC·CPI·실적). 평균으로 돌아가려는 힘이 강해요.', 'VIX ÷ √252 ≈ 하루 기대 변동폭. 보통 실현 변동성보다 높아요(변동성 위험 프리미엄 — 보험료). VIX ÷ VIX3M 이 1을 넘으면(역전) 단기 스트레스. 역사적으로 VIX 가 높을 때 이후 수익은 오히려 높았지만, 3개월 안 −10% 하락 확률도 같이 커졌어요.'],
+  vix3m: ['S&P500 옵션으로 계산한 앞으로 3개월 기대 변동성.', 'VIX 보다 덜 출렁이고 장기 불안을 반영해요.', 'VIX ÷ VIX3M 0.9 아래 = 평온한 콘탱고, 1 위 = 단기 공포가 장기보다 큰 역전 상태.'],
+  move: ['ICE BofA MOVE — 미국 국채 옵션의 1개월 기대 변동성 (bp). "채권 시장의 VIX".', '연준 금리 경로 불확실성, 재정적자·국채 공급, 인플레이션 지표 서프라이즈.', '80 아래 평온 · 100~120 긴장 · 140 위 위기 (2008·2020·2023 SVB). 주식 VIX 보다 먼저 오르는 경우가 있어요.'],
+  hy: ['ICE BofA 미국 하이일드(투기등급) 회사채 옵션 조정 스프레드(OAS) — 같은 만기 국채보다 더 받는 금리.', '부도 위험, 경기 전망, 신용 시장 유동성.', '3% 아래 매우 낙관 · 4~5% 보통 · 6% 위 침체 우려 · 8% 위 위기. 주가보다 신용이 먼저 나빠지는 경우가 많아 "탄광 속 카나리아"로 써요. 한 달 +0.5%p 넘게 벌어지면 경고.'],
+  us10y: ['미 국채 10년물 만기 수익률. 명목 금리 ≈ 실질 금리(TIPS) + 기대 인플레이션(BEI).', '연준 정책 경로 기대 + 기간 프리미엄(장기 보유 대가) + 인플레이션 기대.', '모든 위험자산 할인율의 기준. 한 달 ±0.25%p 넘는 이동이 의미 있는 크기예요. 오르는 이유가 실질 금리면 성장주·코인에 더 부담, 기대 인플레이션이면 실물자산(원자재)에 상대적으로 유리.'],
+  us2y: ['미 국채 2년물 — 앞으로 2년 동안의 기준금리 기대를 가장 잘 반영하는 금리.', '연준 발언·고용·물가 지표에 가장 민감해요.', '2년 금리가 기준금리보다 낮으면 시장이 인하를 가격에 넣은 상태. 10년 − 2년(2s10s)이 마이너스(역전)면 역사적으로 1~2년 뒤 침체가 많았고, 역전이 풀리며 가팔라지는 구간에서 침체가 시작된 경우가 많아요 (시점 오차 큼).'],
+  real10: ['10년 물가연동국채(TIPS) 수익률 — 인플레이션을 뺀 실질 금리 (FRED DFII10).', '연준 긴축 강도, 성장 기대.', '금·성장주·코인의 진짜 할인율. 2% 위는 2008년 이후 고점권(긴축적 여건).'],
+  be10: ['10년 명목 국채 − TIPS = 시장이 예상하는 앞으로 10년 평균 인플레이션 (FRED T10YIE).', '유가, 물가 지표, 연준 신뢰도.', '2% 근처면 기대가 고정된 상태 · 2.5% 위는 인플레이션 우려 · 1.5% 아래는 디플레이션·침체 우려.'],
+  dxy: ['달러 대비 6개 통화 가중 지수 (유로 57.6% · 엔 13.6% · 파운드 11.9% · 캐나다달러 9.1% · 크로나 4.2% · 스위스프랑 3.6%).', '미국과 다른 나라의 금리 차, 위험 회피 수요(달러 = 안전자산), 미국 경기 상대 강도.', '달러 강세 = 세계 금융 여건이 조여짐 (신흥국·원자재·코인 부담). 3개월 +5% 넘으면 강한 긴축 신호.'],
+  usdkrw: ['달러/원 환율 (1달러 = 몇 원).', '한미 금리 차, 외국인 주식 순매매, 반도체 수출 경기, 세계 달러 흐름.', '코스피 외국인 수급과 반대로 움직이는 경향. 원화 약세 구간에는 국내 상장 미국 ETF 손실이 환율로 완충돼요 (우리 검증: TIGER 나스닥100 낙폭 −31% vs 달러 QQQ −35%).'],
+  usdjpy: ['달러/엔 환율.', '미일 금리 차, 일본은행(BOJ) 정책.', '엔은 대표적인 펀딩 통화 — 엔이 1주에 3% 넘게 급강세면 엔 캐리 청산으로 세계 위험자산이 같이 빠질 수 있어요 (2024년 8월).'],
+  gold: ['금 선물 (COMEX, 트로이온스당 달러).', '실질 금리(반대 방향), 달러, 중앙은행 매입, 지정학 위험.', '실질 금리와의 반대 관계가 2022년 이후 약해졌어요(중앙은행 매수). 주식과 상관이 낮아 분산 수단으로 써요.'],
+  wti: ['WTI 원유 선물 (배럴당 달러).', 'OPEC+ 공급 정책, 미국 재고, 중국 수요, 중동 지정학.', '유가 급등 → 기대 인플레이션 ↑ → 금리 인하 지연. 에너지 업종과 같이 움직여요.'],
+  kospi: ['유가증권시장 전 종목 시가총액 가중 지수.', '반도체 업황(삼성전자·SK하이닉스 비중 큼), 원/달러, 외국인 수급, 중국 경기.', '업종 쏠림이 커서 반도체 사이클 영향이 커요. 아래 역사 기준표는 1991년 이후 고점 대비 위치별 이후 수익이에요.'],
+  kosdaq: ['코스닥 시가총액 가중 지수 — 바이오·2차전지·IT 부품 중심.', '개인 수급, 테마 쏠림, 금리.', '코스피 대비 베타 1.2~1.5. 개인 비중이 높아 테마가 꺼질 때 낙폭이 커요.'],
+  nikkei: ['닛케이 225 — 가격 가중 지수 (패스트리테일링·도쿄일렉트론 등 고가주 비중 큼).', '엔화(약세 = 수출주 이익 ↑), 반도체 장비주, 일본은행 정책.', '시가총액 가중인 TOPIX 와 벌어질 수 있어요.'],
+  shcomp: ['상하이 종합 — 상하이 상장 전 종목 지수.', '중국 정부 부양책, 부동산, 위안화.', '세계 증시와 상관이 낮은 편. 원자재·한국 수출주 심리에 영향.'],
+  btc: ['비트코인 / 테더 (바이낸스 현물).', '세계 유동성·실질 금리, 현물 ETF 자금 흐름, 무기한 선물 레버리지(펀딩비·미결제약정).', '연 변동성 50~80%. 나스닥과 60일 상관 0.3~0.6 이 흔해요. 우리 TSB7 은 BTC 50일선 위에서만 매수. 펀딩비가 크게 + 면 롱 과열, − 면 숏 과열이에요.'],
+  eth: ['이더리움 / 테더 (바이낸스 현물).', '비트코인 방향 + 이더리움 생태계 활동·ETF 흐름.', '비트코인보다 베타가 커요 (보통 1.2~1.5배).'],
+  aapl: ['매출 약 절반이 아이폰, 고마진 서비스(앱스토어·구독)가 이익 성장의 축.', '아이폰 교체 주기, 중국 수요, 앱스토어 규제.', ''], msft: ['클라우드(애저)·오피스·윈도우·AI(코파일럿).', '애저 성장률이 핵심 — AI 인프라 설비투자와 수익화 속도.', ''],
+  nvda: ['매출 대부분이 데이터센터 GPU·네트워킹. AI 학습·추론 인프라의 사실상 표준.', '클라우드 4사 설비투자 가이던스, TSMC 첨단 패키징(CoWoS) 공급, 대중국 수출 규제.', ''],
+  googl: ['검색 광고 · 유튜브 · 구글 클라우드.', 'AI 검색 전환이 검색 광고에 주는 영향, 클라우드 성장, 반독점 소송.', ''], amzn: ['영업이익 대부분이 AWS(클라우드). 리테일은 마진 개선 중.', 'AWS 성장률, 리테일 마진, AI 설비투자.', ''],
+  meta: ['페이스북·인스타그램 광고가 매출 대부분.', '광고 단가·효율 vs AI 설비투자 부담.', ''], tsla: ['전기차 + 에너지 저장 + 자율주행 기대.', '차량 마진·인도량, 로보택시·자율주행 기대가 밸류에이션 대부분.', ''],
+  avgo: ['맞춤형 AI 칩(ASIC)·네트워킹 반도체 + VMware 소프트웨어.', '클라우드 기업 맞춤 칩 수주.', ''], tsm: ['세계 최대 반도체 위탁생산 (첨단 3nm·2nm 점유).', 'AI 칩 수요, 첨단 패키징, 대만 지정학 위험.', ''],
+  sec: ['메모리(D램·낸드) + 파운드리 + 스마트폰·가전.', '메모리 가격 사이클, HBM 경쟁력, 파운드리 수율.', ''], skh: ['메모리 전문, HBM(AI 가속기용 고대역 메모리) 선두.', 'AI 메모리 수요, D램 가격 사이클.', ''],
 };
+// ───────────────────────────── 전문 분석 (v3.2): 백분위 · z-점수 · 실현 변동성 · 상관 · 역사 기준표 · 레짐
+let REG = null;
+const dk = (t) => Math.floor(t / 86400);
+const meanOf = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+const sdOf = (a) => { const m = meanOf(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+const pctOf = (arr, x) => arr.length ? arr.filter((v) => v <= x).length / arr.length : null;
+function qPct(q, x) {           // 장기 분위수표(101칸) → 백분위
+  if (!q || x == null) return null;
+  if (x <= q[0]) return 0; if (x >= q[100]) return 1;
+  for (let i = 1; i <= 100; i++) if (x <= q[i]) return (i - 1 + (x - q[i - 1]) / ((q[i] - q[i - 1]) || 1)) / 100;
+  return 1;
+}
+const lastN = (P, days) => { const t0 = P[P.length - 1][0] - days * 86400; return P.filter((p) => p[0] >= t0); };
+function smaP(P, n) { if (!P || P.length < n) return null; let s = 0; for (let i = P.length - n; i < P.length; i++) s += P[i][1]; return s / n; }
+function rvP(P, n, isRate) {      // 실현 변동성 (연율) — 금리는 bp
+  if (!P || P.length < n + 1) return null;
+  const r = []; for (let i = P.length - n; i < P.length; i++) r.push(isRate ? (P[i][1] - P[i - 1][1]) * 100 : Math.log(P[i][1] / P[i - 1][1]));
+  return sdOf(r) * Math.sqrt(252);
+}
+function corrK(ka, kb, n = 60) {   // 두 지표 공통 거래일 기준 일간 수익 상관
+  const A = M(ka)?.pts, B = M(kb)?.pts; if (!A || !B) return null;
+  const mb = new Map(B.map((p) => [dk(p[0]), p[1]])), common = A.filter((p) => mb.has(dk(p[0]))).map((p) => [p[1], mb.get(dk(p[0]))]);
+  if (common.length < n + 1) return null;
+  const c = common.slice(-n - 1), ra = [], rb = [];
+  for (let i = 1; i < c.length; i++) { ra.push(c[i][0] / c[i - 1][0] - 1); rb.push(c[i][1] / c[i - 1][1] - 1); }
+  const ma = meanOf(ra), mb2 = meanOf(rb); let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < ra.length; i++) { sxy += (ra[i] - ma) * (rb[i] - mb2); sxx += (ra[i] - ma) ** 2; syy += (rb[i] - mb2) ** 2; }
+  return sxy / Math.sqrt(sxx * syy || 1);
+}
+function proStat(it) {             // 공통 전문 지표
+  const P = it.pts; if (!P || P.length < 30) return null;
+  const isR = rate(it), last = P[P.length - 1][1], y1 = lastN(P, 365).map((p) => p[1]);
+  const ma200 = smaP(P, 200), ma50 = smaP(P, 50);
+  return { pct1y: pctOf(y1, last), pct2y: pctOf(P.map((p) => p[1]), last), z: (last - meanOf(y1)) / (sdOf(y1) || 1), ma200, ma50,
+    d200: ma200 ? (isR ? last - ma200 : last / ma200 - 1) : null, d50: ma50 ? (isR ? last - ma50 : last / ma50 - 1) : null,
+    rv20: rvP(P, 20, isR), rv60: rvP(P, 60, isR), hi2: Math.max(...P.map((p) => p[1])), isR };
+}
+const pctTxt = (p) => p == null ? '–' : `${Math.round(p * 100)}<small>번째 백분위</small>`;
+const sgn = (x, d = 1, suf = '%') => x == null || !isFinite(x) ? '–' : `<span class="${cls(x)}">${x > 0 ? '+' : ''}${(suf === '%' ? x * 100 : x).toFixed(d)}${suf}</span>`;
+const bp = (x) => x == null ? '–' : `<span class="${cls(x)}">${x > 0 ? '+' : ''}${Math.round(x * 100)}bp</span>`;
+// 지표별 추가 줄: [이름, 값, 해석]
+function proRows(k, it, s, p) {
+  const R = [], last = s.last, q = (key) => REG?.dist?.[key];
+  const corr = (kb, nm) => { const c = corrK(k, kb); if (c != null) R.push([`${nm}와 60일 상관`, `<b class="num">${c.toFixed(2)}</b>`, Math.abs(c) < 0.2 ? '거의 따로 움직임' : c > 0 ? (c > 0.6 ? '강하게 같이 움직임' : '같은 방향 경향') : (c < -0.6 ? '강하게 반대로 움직임' : '반대 방향 경향')]); };
+  if (['spx', 'ndx', 'dji', 'sox', 'kospi', 'kosdaq', 'nikkei', 'shcomp', 'gold', 'wti', 'btc', 'eth', 'aapl', 'msft', 'nvda', 'googl', 'amzn', 'meta', 'tsla', 'avgo', 'tsm', 'sec', 'skh'].includes(k)) {
+    if (p.d200 != null) R.push(['추세', `<b class="num">${p.d200 >= 0 ? '200일선 위' : '200일선 아래'}${p.ma50 && p.ma200 ? (p.ma50 > p.ma200 ? ' · 골든' : ' · 데드') : ''}</b>`, p.d200 >= 0 ? (p.ma50 > p.ma200 ? '장기 상승 추세 유지' : '200일선 위지만 50일선이 아직 아래 — 회복 초기') : (p.ma50 > p.ma200 ? '단기 이탈 — 50일선은 아직 위 (추세 훼손 초기)' : '장기 하락 추세 — 추세 추종 기준으로는 방어 구간')]);
+    if (k === 'spx' && p.rv20 != null) { const lp = qPct(q('spx_rv20')?.q, p.rv20); if (lp != null) R.push(['실현 변동성 장기 위치', `<b class="num">${Math.round(lp * 100)}</b><small> 백분위 (1950~)</small>`, `20일 ${(p.rv20 * 100).toFixed(1)}% · 60일 ${p.rv60 != null ? (p.rv60 * 100).toFixed(1) + '%' : '–'}`]); }
+    R.push(['2년 고점 대비', `<b class="num">${sgn(last / p.hi2 - 1)}</b>`, '']);
+  }
+  if (k === 'spx') corr('us10y', '10년 금리');
+  if (k === 'ndx') { corr('btc', '비트코인'); corr('real10', '실질 금리'); }
+  if (k === 'kospi') { corr('usdkrw', '원/달러'); corr('sox', '반도체(SOX)'); }
+  if (k === 'sox') corr('skh', 'SK하이닉스');
+  if (k === 'btc' || k === 'eth') { corr('ndx', '나스닥100'); corr('gold', '금'); }
+  if (k === 'gold') { corr('real10', '실질 금리'); corr('dxy', '달러'); }
+  if (k === 'vix') {
+    R.push(['하루 기대 변동폭', `<b class="num">±${(last / Math.sqrt(252)).toFixed(2)}%</b>`, 'VIX ÷ √252 — S&P500 이 하루에 이 정도 (1표준편차) 움직일 거라는 가격']);
+    const rv = rvP(M('spx')?.pts, 20); if (rv != null) R.push(['S&P500 20일 실현 변동성', `<b class="num">${(rv * 100).toFixed(1)}</b>`, `변동성 위험 프리미엄 (VIX − 실현) <b class="num">${(last - rv * 100).toFixed(1)}</b> — ${last - rv * 100 < 0 ? '실현이 더 큼: 옵션이 싸다 · 스트레스 진행 중' : last - rv * 100 > 6 ? '보험료가 비쌈: 불안이 실제 움직임보다 앞섬' : '보통'}`]);
+    const v3 = M('vix3m'), s3 = v3 && mstat(v3);
+    if (s3) { const ts = last / s3.last, lp = qPct(q('vix_term')?.q, ts); R.push(['기간 구조 VIX ÷ VIX3M', `<b class="num">${ts.toFixed(2)}</b>`, `${ts >= 1 ? '역전 — 단기 공포가 장기보다 큼' : ts < 0.9 ? '가파른 콘탱고 — 평온' : '완만한 콘탱고'}${lp != null ? ` · 2006년 이후 ${Math.round(lp * 100)}번째 백분위` : ''}`]); }
+    const lp = qPct(q('vix')?.q, last); if (lp != null) R.push(['장기 백분위 (1990~)', `<b class="num">${Math.round(lp * 100)}</b>`, `1990년 이후 날의 ${Math.round(lp * 100)}% 가 지금보다 낮았어요`]);
+  }
+  if (k === 'vix3m') { const v = M('vix') && mstat(M('vix')); if (v) R.push(['VIX ÷ VIX3M', `<b class="num">${(v.last / last).toFixed(2)}</b>`, v.last / last >= 1 ? '역전' : '콘탱고']); }
+  if (k === 'move') { const v = M('vix') && mstat(M('vix')); if (v) R.push(['MOVE ÷ VIX', `<b class="num">${(last / v.last).toFixed(1)}</b>`, '채권 불안이 주식 불안보다 상대적으로 큰지 — 평소 4~6']); }
+  if (k === 'us10y' || k === 'us2y') {
+    const a = mstat(M('us10y') || {}), b = mstat(M('us2y') || {});
+    if (a && b) { const sp = a.last - b.last, P10 = M('us10y').pts, P2 = M('us2y').pts, m2 = new Map(P2.map((x) => [dk(x[0]), x[1]]));
+      const hist = P10.filter((x) => m2.has(dk(x[0]))).map((x) => [x[0], x[1] - m2.get(dk(x[0]))]), y1 = lastN(hist, 365).map((x) => x[1]);
+      R.push(['10년 − 2년 (2s10s)', `<b class="num ${sp < 0 ? 'dn' : ''}">${sp > 0 ? '+' : ''}${(sp * 100).toFixed(0)}bp</b>`, `${sp < 0 ? '역전 — 침체 선행 신호 구간' : '정상 (양수)'} · 1년 범위 ${(Math.min(...y1) * 100).toFixed(0)}~${(Math.max(...y1) * 100).toFixed(0)}bp`]); }
+    R.push(['한 달 변화', `<b class="num">${bp(s.pp1m)}</b>`, Math.abs(s.pp1m) >= 0.25 ? '의미 있는 이동 (±25bp 이상)' : '보통 범위']);
+    if (p.rv20 != null) R.push(['20일 금리 변동성', `<b class="num">${p.rv20.toFixed(0)}bp</b><small> 연율</small>`, '하루 금리 변화의 표준편차 × √252']);
+    if (k === 'us10y') { const r = M('real10') && mstat(M('real10')), e = M('be10') && mstat(M('be10'));
+      if (r && e) R.push(['분해: 실질 + 기대 인플레', `<b class="num">${r.last.toFixed(2)}% + ${e.last.toFixed(2)}%</b>`, `한 달: 실질 ${bp(r.pp1m)} · 기대 인플레 ${bp(e.pp1m)} — ${Math.abs(r.pp1m) > Math.abs(e.pp1m) ? '실질 금리가 주도 (성장주·코인에 더 부담)' : '인플레이션 기대가 주도'}`]);
+      const lp = qPct(q('us10y')?.q, last); if (lp != null) R.push(['장기 백분위 (1962~)', `<b class="num">${Math.round(lp * 100)}</b>`, '']); }
+  }
+  if (k === 'real10' || k === 'be10' || k === 'hy') { R.push(['한 달 변화', `<b class="num">${bp(s.pp1m)}</b>`, k === 'hy' ? (s.pp1m >= 0.5 ? '경고: 신용 스프레드 급확대' : s.pp1m <= -0.25 ? '신용 여건 개선' : '보통') : '']); }
+  if (k === 'dxy' || k === 'usdkrw' || k === 'usdjpy') {
+    const P = it.pts, m3 = P.length > 63 ? last / P[P.length - 64][1] - 1 : null;
+    R.push(['3개월 변화', `<b class="num">${sgn(m3)}</b>`, k === 'dxy' && m3 > 0.05 ? '강한 달러 — 세계 금융 여건 긴축' : '']);
+    if (p.rv20 != null) R.push(['20일 실현 변동성', `<b class="num">${(p.rv20 * 100).toFixed(1)}%</b>`, '']);
+    R.push(['1년 z-점수', `<b class="num">${p.z.toFixed(2)}</b>`, Math.abs(p.z) > 2 ? '1년 평균에서 2표준편차 넘게 벗어남' : '']);
+    if (k === 'usdkrw') corr('kospi', '코스피');
+  }
+  return R;
+}
+// 역사 기준표
+const BASE_FOR = { vix: ['vix_level', 'vix_term', 'vix_jump'], spx: ['spx_dd', 'spx_200'], ndx: ['ndx_dd'], kospi: ['kospi_dd'], us10y: ['tnx_1m'] };
+function baseCur(key, k, s, p) {
+  if (key === 'vix_level') return s.last;
+  if (key === 'vix_term') { const v3 = M('vix3m') && mstat(M('vix3m')); return v3 ? s.last / v3.last : null; }
+  if (key === 'vix_jump') return s.d1;
+  if (key === 'spx_dd' || key === 'ndx_dd' || key === 'kospi_dd') return s.last / p.hi2 - 1;
+  if (key === 'spx_200') return p.d200;
+  if (key === 'tnx_1m') return s.pp1m;
+  return null;
+}
+function baseTable(key, cur) {
+  const S = REG?.stats?.[key]; if (!S) return '';
+  const H = [['f5', '1주 뒤'], ['f21', '1개월 뒤'], ['f63', '3개월 뒤'], ['f252', '1년 뒤']].filter(([c]) => S.rows.some((r) => r[c]));
+  const dd = S.rows.some((r) => r.dd10_63 != null);
+  const inRow = (r) => cur != null && (r.lo == null || cur >= r.lo) && (r.hi == null || cur < r.hi);
+  const cell = (x) => x ? `<td class="num"><b class="${cls(x.med)}">${x.med > 0 ? '+' : ''}${(x.med * 100).toFixed(1)}%</b><small>${Math.round(x.up * 100)}% 상승</small></td>` : '<td>–</td>';
+  return `<div class="brt"><div class="brh"><b>${esc(S.title)}</b><span class="note">중앙값 · 오른 비율 · 표본(일)</span></div><table><thead><tr><th>구간</th>${H.map(([, t]) => `<th>${t}</th>`).join('')}${dd ? '<th>3개월 안<br>−10% 확률</th>' : ''}<th>표본</th></tr></thead><tbody>
+    ${S.rows.map((r) => `<tr class="${inRow(r) ? 'now' : ''}"><td>${inRow(r) ? '▶ ' : ''}${esc(r.label)}</td>${H.map(([c]) => cell(r[c])).join('')}${dd ? `<td class="num">${r.dd10_63 == null ? '–' : Math.round(r.dd10_63 * 100) + '%'}</td>` : ''}<td class="num mute">${r.n.toLocaleString()}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+// 코인: 바이낸스에서 직접 (펀딩비 · 미결제약정 · 2017년 이후 일봉으로 낙폭 구간별 이후 수익)
+const BN_HIST = {};
+async function coinLive(k) {
+  const sym = k === 'eth' ? 'ETHUSDT' : 'BTCUSDT', out = {};
+  const j = (u) => fetch(u, { cache: 'no-store', credentials: 'omit' }).then((r) => r.ok ? r.json() : null).catch(() => null);
+  const [pi, oih] = await Promise.all([j(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${sym}`), j(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${sym}&period=1d&limit=31`)]);
+  if (pi) { out.fund = +pi.lastFundingRate; out.basis = +pi.markPrice / +pi.indexPrice - 1; }
+  if (Array.isArray(oih) && oih.length > 7) { const v = oih.map((x) => +x.sumOpenInterestValue); out.oi = v[v.length - 1]; out.oi7 = v[v.length - 1] / v[v.length - 8] - 1; out.oi30 = v[v.length - 1] / v[0] - 1; }
+  if (!BN_HIST[sym]) {
+    let t = Date.UTC(2017, 7, 17), all = [];
+    for (let i = 0; i < 6; i++) { const r = await j(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=1d&startTime=${t}&limit=1000`); if (!r?.length) break; all = all.concat(r.map((x) => [x[0], +x[4]])); t = r[r.length - 1][0] + 864e5; if (r.length < 1000) break; }
+    BN_HIST[sym] = all;
+  }
+  const H = BN_HIST[sym];
+  if (H?.length > 800) {
+    const px = H.map((x) => x[1]); let hi = 0; const dd = px.map((v) => (hi = Math.max(hi, v), v / hi - 1));
+    const edges = [[-1, -0.6, '−60% 아래'], [-0.6, -0.4, '−40~−60%'], [-0.4, -0.2, '−20~−40%'], [-0.2, 0.0001, '고점~−20%']];
+    out.rows = edges.map(([lo, hi2, label]) => { const r = { label, lo, hi: hi2, n: 0 };
+      for (const [h, c] of [[90, 'f90'], [180, 'f180'], [365, 'f365']]) { const xs = []; for (let i = 0; i + h < px.length; i++) if (dd[i] >= lo && dd[i] < hi2) xs.push(px[i + h] / px[i] - 1);
+        xs.sort((a, b) => a - b); r[c] = xs.length >= 20 ? { med: xs[Math.floor(xs.length / 2)], up: xs.filter((x) => x > 0).length / xs.length } : null; r.n = Math.max(r.n, xs.length); }
+      return r; });
+    out.dd = dd[dd.length - 1]; out.ath = Math.max(...px); out.from = new Date(H[0][0]).getFullYear();
+  }
+  return out;
+}
+function coinLiveHtml(k, L) {
+  const rows = [];
+  if (L.fund != null) rows.push(['펀딩비 (8시간)', `<b class="num ${L.fund > 0 ? 'up' : 'dn'}">${(L.fund * 100).toFixed(4)}%</b>`, `연율 ${(L.fund * 3 * 365 * 100).toFixed(1)}% · ${L.fund > 0.0003 ? '롱 과열 (레버리지 매수 쏠림)' : L.fund < -0.0001 ? '숏 쏠림 — 반등 시 숏 스퀴즈 가능' : '중립 (기본 0.01%)'}`]);
+  if (L.basis != null) rows.push(['선물 − 현물 (마크 기준)', `<b class="num">${(L.basis * 100).toFixed(3)}%</b>`, '']);
+  if (L.oi != null) rows.push(['미결제약정 (선물 포지션 총액)', `<b class="num">$${(L.oi / 1e9).toFixed(1)}B</b>`, `7일 ${sgn(L.oi7)} · 30일 ${sgn(L.oi30)} — ${L.oi7 > 0.1 ? '레버리지 빠르게 쌓이는 중' : L.oi7 < -0.1 ? '레버리지 청산(디레버리징) 중' : '보통'}`]);
+  if (L.dd != null) rows.push(['역대 최고가 대비', `<b class="num">${sgn(L.dd)}</b>`, `최고 $${Math.round(L.ath).toLocaleString()}`]);
+  const tbl = L.rows ? `<div class="brt"><div class="brh"><b>${k === 'eth' ? '이더리움' : '비트코인'} 역대 최고가 대비 위치별 이후 수익 (바이낸스 ${L.from}~)</b><span class="note">중앙값 · 오른 비율 · 표본(일)</span></div><table><thead><tr><th>구간</th><th>3개월 뒤</th><th>6개월 뒤</th><th>1년 뒤</th><th>표본</th></tr></thead><tbody>
+    ${L.rows.map((r) => { const now_ = L.dd >= r.lo && L.dd < r.hi; const c = (x) => x ? `<td class="num"><b class="${cls(x.med)}">${x.med > 0 ? '+' : ''}${(x.med * 100).toFixed(0)}%</b><small>${Math.round(x.up * 100)}% 상승</small></td>` : '<td>–</td>';
+      return `<tr class="${now_ ? 'now' : ''}"><td>${now_ ? '▶ ' : ''}${r.label}</td>${c(r.f90)}${c(r.f180)}${c(r.f365)}<td class="num mute">${r.n.toLocaleString()}</td></tr>`; }).join('')}</tbody></table><div class="note">코인 역사는 짧고(약 9년) 약세장이 몇 번뿐이라 표본이 서로 겹쳐요 — 방향 참고용.</div></div>` : '';
+  return (rows.length ? `<div class="pro">${rows.map(([a, b, c]) => `<div><small>${a}</small>${b}${c ? `<em>${c}</em>` : ''}</div>`).join('')}</div>` : '') + tbl;
+}
+// 첫 화면: 크로스에셋 레짐 (일별 등락이 아니라 '지금 어떤 국면인가')
+function regimeBox() {
+  const g = (k) => { const it = M(k); return it && mstat(it) ? { it, s: mstat(it), p: proStat(it) } : null; };
+  const C = [];
+  const spx = g('spx'); if (spx?.p?.d200 != null) C.push({ n: '미국 추세', v: `S&P500 200일선 ${sgn(spx.p.d200)}`, st: spx.p.d200 > 0.02 ? 'on' : spx.p.d200 < 0 ? 'off' : 'mid', w: '200일선 위 +2% = 위험 선호 · 아래 = 회피' });
+  const vix = g('vix'), v3 = g('vix3m'); if (vix) { const ts = v3 ? vix.s.last / v3.s.last : null; C.push({ n: '변동성', v: `VIX ${vix.s.last.toFixed(1)}${ts ? ` · 기간구조 ${ts.toFixed(2)}` : ''}`, st: vix.s.last >= 25 || (ts && ts >= 1) ? 'off' : vix.s.last < 18 && (!ts || ts < 0.92) ? 'on' : 'mid', w: 'VIX 25 이상 또는 VIX÷VIX3M ≥ 1 = 회피 · VIX 18 미만 & 콘탱고 = 선호' }); }
+  const hy = g('hy'); if (hy) C.push({ n: '신용', v: `HY 스프레드 ${hy.s.last.toFixed(2)}% (1개월 ${Math.round(hy.s.pp1m * 100)}bp)`, st: hy.s.last >= 5 || hy.s.pp1m >= 0.5 ? 'off' : hy.s.last < 4 && hy.s.pp1m <= 0.1 ? 'on' : 'mid', w: '5% 이상 또는 한 달 +50bp = 회피 · 4% 미만 안정 = 선호' });
+  const t = g('us10y'); if (t) C.push({ n: '금리 충격', v: `10년 ${t.s.last.toFixed(2)}% (1개월 ${Math.round(t.s.pp1m * 100)}bp)`, st: t.s.pp1m >= 0.4 ? 'off' : t.s.pp1m <= 0 ? 'on' : 'mid', w: '한 달 +40bp 이상 = 회피 · 하락 = 선호' });
+  const d = g('dxy'); if (d) C.push({ n: '달러', v: `DXY 1개월 ${fpct(d.s.m1, 1)}`, st: d.s.m1 >= 0.025 ? 'off' : d.s.m1 <= -0.01 ? 'on' : 'mid', w: '한 달 +2.5% = 세계 유동성 긴축 · −1% 이하 = 완화' });
+  const k = g('kospi'), kr = g('usdkrw'); if (k?.p?.d200 != null) C.push({ n: '한국', v: `코스피 200일선 ${sgn(k.p.d200)}${kr ? ` · 원/달러 1개월 ${fpct(kr.s.m1, 1)}` : ''}`, st: k.p.d200 < 0 ? 'off' : kr && kr.s.m1 > 0.03 ? 'mid' : 'on', w: '코스피 200일선 아래 = 회피 · 원화 급약세(+3%) = 주의' });
+  const b = g('btc'); if (b) { const ma50 = smaP(b.it.pts, 50); if (ma50) C.push({ n: '코인', v: `BTC 50일선 ${sgn(b.s.last / ma50 - 1)} (TSB7 필터)`, st: b.s.last > ma50 ? 'on' : 'off', w: 'BTC 50일선 위 = TSB7 매수 허용' }); }
+  if (!C.length) return '';
+  const on = C.filter((x) => x.st === 'on').length, off = C.filter((x) => x.st === 'off').length, sc = on - off;
+  const [c, face, head] = sc >= 3 ? ['on', '☀️', '위험 선호 국면'] : sc <= -3 ? ['off', '🌧️', '위험 회피 국면'] : sc > 0 ? ['', '🌤️', '선호 쪽으로 기운 중립'] : sc < 0 ? ['', '☁️', '회피 쪽으로 기운 중립'] : ['', '⛅', '중립 · 신호 엇갈림'];
+  const day = [['spx', 'S&P'], ['ndx', '나스닥'], ['kospi', '코스피'], ['btc', 'BTC']].map(([kk, n]) => { const it = M(kk), s = it && mstat(it); return s ? `<span>${n} <em class="num ${cls(s.d1)}">${fpct(s.d1, 1)}</em></span>` : ''; }).join('');
+  return `<div class="mood regime ${c}"><div class="face">${face}</div><div><b>${head}</b><p>${C.length}개 축 중 선호 ${on} · 회피 ${off} — 하루 등락이 아니라 추세·변동성·신용·금리·달러 '수준'으로 본 국면</p>
+    <div class="note" style="margin-top:4px"><i class="sdot g"></i> 선호 <i class="sdot b" style="margin-left:8px"></i> 회피 <i class="sdot" style="margin-left:8px"></i> 중립 · 항목에 마우스를 올리면 기준</div>
+    <div class="rg">${C.map((x) => `<div class="rgi ${x.st}" title="${esc(x.w)}"><i></i><span>${x.n}</span><em class="num">${x.v}</em></div>`).join('')}</div>
+    <div class="sig" style="margin-top:8px">${day}<span class="mute" style="background:none">최근 거래일</span></div></div></div>`;
+}
+function moodBox() { return regimeBox(); }
+
 // 숫자 계산
 function mstat(it) {
   const P = it.pts || [], n = P.length;
@@ -280,7 +451,11 @@ function level(it, s) {      // [색, 한 줄 해설]
   if (!s) return ['', ''];
   const k = it.k, pct = (x) => Math.abs(Math.round(x * 100));
   if (k === 'vix') return s.last < 15 ? ['good', '아주 차분'] : s.last < 20 ? ['', '보통'] : s.last < 30 ? ['warn', '긴장 구간'] : ['warn', '공포 구간'];
-  if (k === 'us10y' || k === 'us2y') return s.pp1m > 0.25 ? ['warn', `한 달 새 +${s.pp1m.toFixed(2)}%p — 부담`] : s.pp1m < -0.25 ? ['good', `한 달 새 ${s.pp1m.toFixed(2)}%p — 완화`] : ['', '한 달 동안 큰 변화 없음'];
+  if (k === 'vix3m') return s.last < 17 ? ['good', '평온'] : s.last < 23 ? ['', '보통'] : ['warn', '긴장'];
+  if (k === 'move') return s.last < 80 ? ['good', '채권 시장 평온'] : s.last < 110 ? ['', '보통'] : s.last < 140 ? ['warn', '채권 긴장'] : ['warn', '채권 위기 수준'];
+  if (k === 'hy') return s.pp1m >= 0.5 ? ['warn', `한 달 +${Math.round(s.pp1m * 100)}bp 확대 — 경고`] : s.last < 3 ? ['good', '매우 낙관 (3% 미만)'] : s.last < 5 ? ['', '보통'] : s.last < 8 ? ['warn', '침체 우려 구간'] : ['warn', '신용 위기 구간'];
+  if (k === 'be10') return s.last > 2.5 ? ['warn', '인플레이션 우려'] : s.last < 1.5 ? ['warn', '디플레이션 우려'] : ['', '기대 인플레이션 안정'];
+  if (k === 'us10y' || k === 'us2y' || k === 'real10') return s.pp1m > 0.25 ? ['warn', `한 달 새 +${s.pp1m.toFixed(2)}%p — 부담`] : s.pp1m < -0.25 ? ['good', `한 달 새 ${s.pp1m.toFixed(2)}%p — 완화`] : ['', '한 달 동안 큰 변화 없음'];
   if (k === 'dxy') return s.m1 > 0.02 ? ['warn', '한 달 새 달러 강세'] : s.m1 < -0.02 ? ['good', '한 달 새 달러 약세'] : ['', '달러 보합'];
   if (k === 'usdkrw') return s.m1 > 0.02 ? ['warn', `원화 약세 (한 달 +${pct(s.m1)}%)`] : s.m1 < -0.02 ? ['good', `원화 강세 (한 달 −${pct(s.m1)}%)`] : ['', '환율 안정'];
   if (k === 'usdjpy') return s.w1 < -0.03 ? ['warn', '엔 급강세 — 주의'] : s.m1 > 0.03 ? ['', '엔 약세 흐름'] : ['', '보합'];
@@ -313,15 +488,6 @@ function sessions() {
   let t = wkd(nyDay) && nyMin < 570 ? nyDay : nyDay + 1; while (!wkd(t)) t++;          // 미국 개장일 = 한국 날짜도 같은 날 밤
   let k = wkd(kDay) && kMin < 540 ? kDay : kDay + 1; while (!wkd(k)) k++;
   return [['미국장', usOpen, usOpen ? '열림' : `${dname(t)} ${openK} 개장`], ['한국장', krOpen, krOpen ? '열림' : `${dname(k)} 9:00 개장`]];
-}
-function moodBox() {
-  const sig = [['spx', 'S&P 500', 1], ['ndx', '나스닥', 1], ['vix', '공포지수', -1], ['us10y', '미국 금리', -1], ['dxy', '달러', -1], ['kospi', '코스피', 1], ['btc', '비트코인', 1]]
-    .map(([k, n, dir]) => { const it = M(k), s = it && mstat(it); if (!s) return null; const v = rate(it) ? s.pp1d : s.d1; return { n, v, good: v * dir > 0, bad: v * dir < 0, txt: rate(it) ? `${v > 0 ? '+' : ''}${v.toFixed(2)}%p` : fpct(v, 1) }; }).filter(Boolean);
-  if (!sig.length) return '';
-  const g = sig.filter((x) => x.good).length, b = sig.filter((x) => x.bad).length;
-  const [c, face, head, line] = g >= sig.length - 1 ? ['on', '☀️', '위험 선호', '돈이 주식·코인 쪽으로 들어오는 분위기예요.'] : b >= sig.length - 1 ? ['off', '🌧️', '위험 회피', '돈이 안전한 곳으로 피하는 분위기예요.'] : g > b ? ['', '🌤️', '조금 좋은 쪽', '좋은 신호가 조금 더 많아요.'] : b > g ? ['', '☁️', '조금 나쁜 쪽', '나쁜 신호가 조금 더 많아요.'] : ['', '⛅', '엇갈림', '방향이 뚜렷하지 않아요.'];
-  return `<div class="mood ${c}"><div class="face">${face}</div><div><b>${head}</b><p>${line} 7개 신호 중 좋은 쪽 ${g}개 · 나쁜 쪽 ${b}개 (가장 최근 거래일 기준)</p>
-    <div class="sig">${sig.map((x) => `<span title="${x.good ? '위험자산에 좋은 쪽' : x.bad ? '위험자산에 나쁜 쪽' : ''}"><i class="${x.good ? 'g' : x.bad ? 'b' : ''}"></i>${x.n} <em class="num ${x.v > 0 ? 'up' : x.v < 0 ? 'dn' : 'mute'}">${x.txt}</em></span>`).join('')}</div><div class="note" style="margin-top:6px"><i class="sdot g"></i>위험자산에 좋은 쪽 <i class="sdot b" style="margin-left:8px"></i>나쁜 쪽</div></div></div>`;
 }
 function latestBrief() {
   const list = BRIEFS.filter((x) => x.kind !== 'review').sort((a, b) => b.t - a.t), e = list[0];
@@ -497,15 +663,23 @@ function macroBlock() {
 }
 async function macroBig(k) {
   const it = M(k); if (!it) return;
-  const s = mstat(it), [lc, lt] = level(it, s), inf = INFO[k] || ['', ''];
-  const sp = k === 'us10y' || k === 'us2y' ? (() => { const a = mstat(M('us10y') || {}), b = mstat(M('us2y') || {}); return a && b ? a.last - b.last : null; })() : null;
+  const s = mstat(it), p = proStat(it), [lc, lt] = level(it, s), inf = INFO[k] || ['', '', ''];
   let ch = null;
   const q = it.q, st = q?.st === 'REG_MKT' ? (now() - q.t < 20 * 60000 ? '장중' : '') : q?.st === 'POST_MKT' ? '장 마감 후' : q?.st === 'PRE_MKT' ? '장 시작 전' : q?.st === '24시간' ? '24시간 거래' : '';
+  const rows = p ? proRows(k, it, s, p) : [];
+  const bases = p ? (BASE_FOR[k] || []).map((key) => baseTable(key, baseCur(key, k, s, p))).join('') : '';
+  const coin = k === 'btc' || k === 'eth';
+  const y1chg = rate(it) ? (() => { const v = s.last - (it.pts.find((x) => x[0] >= it.pts[it.pts.length - 1][0] - 365 * 86400) || it.pts[0])[1]; return `<span class="${cls(v)}">${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}bp</span>`; })() : pc1(s.y1);
   await modal(`<div class="bigm" style="display:flex;flex-direction:column;gap:12px"><div><b style="font-size:19px">${esc(it.name)}</b> <span class="note">${esc(it.sym)} · ${esc(it.src)}${q ? ` · ${ftime(q.t)} ${st}` : ''}</span>
       <div style="display:flex;align-items:baseline;gap:10px;margin-top:2px"><span class="bigv num" style="font-size:28px">${fmtM(s.last, it)}</span><b class="num">${chgTxt(it, s)}</b></div>${lt ? `<span class="tag ${lc === 'warn' ? 'acc' : lc === 'good' ? 'ok' : ''}">${esc(lt)}</span>` : ''}</div>
-    ${inf[0] ? `<div class="info"><b>이게 뭐예요?</b> ${esc(inf[0])}${inf[1] ? `<br><b>어떻게 읽어요?</b> ${esc(inf[1])}` : ''}${sp != null ? `<br><b>장단기 금리차 (10년 − 2년):</b> <span class="${sp < 0 ? 'dn' : ''}">${sp > 0 ? '+' : ''}${sp.toFixed(2)}%p</span> ${sp < 0 ? '— 역전 상태 (경기 둔화를 예상한다는 뜻)' : '— 정상 (양수)'}` : ''}</div>` : ''}
-    <div class="stats"><div><small>1주</small><b class="num">${chgTxt(it, s, 'w1')}</b></div><div><small>1개월</small><b class="num">${chgTxt(it, s, 'm1')}</b></div><div><small>1년</small><b class="num">${rate(it) ? (() => { const v = s.last - (it.pts.find((p) => p[0] >= it.pts[it.pts.length - 1][0] - 365 * 86400) || it.pts[0])[1]; return `<span class="${cls(v)}">${v > 0 ? '+' : ''}${v.toFixed(2)}%p</span>`; })() : pc1(s.y1)}</b></div><div><small>1년 최고 · 최저</small><b class="num" style="font-size:13px">${fmtM(s.hi, it)} · ${fmtM(s.lo, it)}</b></div></div>
-    <div id="bigM" style="height:min(320px,45vh)"></div><div class="note">일봉 종가 2년 · 오늘 값은 ${q ? '지금 시세' : '마지막 종가'}</div></div>`, [], (root) => {
+    ${inf[0] ? `<div class="info"><p><b>정의</b> ${esc(inf[0])}</p>${inf[1] ? `<p><b>움직이는 요인</b> ${esc(inf[1])}</p>` : ''}${inf[2] ? `<p><b>읽는 법</b> ${esc(inf[2])}</p>` : ''}</div>` : ''}
+    <div class="stats"><div><small>1주</small><b class="num">${chgTxt(it, s, 'w1')}</b></div><div><small>1개월</small><b class="num">${chgTxt(it, s, 'm1')}</b></div><div><small>1년</small><b class="num">${y1chg}</b></div><div><small>1년 최고 · 최저</small><b class="num" style="font-size:13px">${fmtM(s.hi, it)} · ${fmtM(s.lo, it)}</b></div>
+      ${p ? `<div><small>1년 백분위</small><b class="num">${Math.round(p.pct1y * 100)}</b></div><div><small>1년 z-점수</small><b class="num">${p.z.toFixed(2)}</b></div><div><small>200일선 대비</small><b class="num">${p.d200 == null ? '–' : p.isR ? bp(p.d200) : sgn(p.d200)}</b></div><div><small>${['vix', 'vix3m', 'move'].includes(k) ? '자체 변동성 (vol of vol)' : '20일 변동성 (연율)'}</small><b class="num">${p.rv20 == null ? '–' : p.isR ? p.rv20.toFixed(0) + 'bp' : (p.rv20 * 100).toFixed(1) + '%'}</b></div>` : ''}</div>
+    ${rows.length ? `<div class="pro">${rows.map(([a, b, c]) => `<div><small>${a}</small>${b}${c ? `<em>${c}</em>` : ''}</div>`).join('')}</div>` : ''}
+    ${coin ? '<div id="coinLive"><div class="note">바이낸스 선물(펀딩비·미결제약정)·2017년 이후 일봉 불러오는 중…</div></div>' : ''}
+    ${bases}
+    <div id="bigM" style="height:min(320px,45vh)"></div><div class="note">일봉 종가 2년 · 점선 = 200일 이동평균 · 오늘 값은 ${q ? '지금 시세' : '마지막 종가'}${bases && REG ? ` · 역사 기준표는 ${esc(REG.note)} (${esc(REG.data_to)} 까지) — 과거 분포이지 예측이 아니에요` : ''}</div></div>`, [], (root) => {
+    if (coin) coinLive(k).then((L) => { const box = $('#coinLive', root); if (box) box.innerHTML = coinLiveHtml(k, L) || '<div class="note">바이낸스에서 받지 못했어요</div>'; });
     if (!LC) return;
     ch = LC.createChart($('#bigM', root), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--ui'), fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false },
@@ -513,6 +687,11 @@ async function macroBig(k) {
     const up = s.y1 >= 0, col = cssv(up ? '--up' : '--dn');
     const ser = ch.addSeries(LC.AreaSeries, { lineColor: col, topColor: col + '33', bottomColor: col + '00', lineWidth: 2, priceLineVisible: false });
     ser.setData(it.pts.map(([t, v]) => ({ time: t + KSTS, value: v })));
+    if (it.pts.length > 220) {
+      const P = it.pts, ma = []; let sum = 0;
+      for (let i = 0; i < P.length; i++) { sum += P[i][1]; if (i >= 200) sum -= P[i - 200][1]; if (i >= 199) ma.push({ time: P[i][0] + KSTS, value: sum / 200 }); }
+      ch.addSeries(LC.LineSeries, { color: cssv('--mute'), lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }).setData(ma);
+    }
     ch.timeScale().setVisibleLogicalRange({ from: Math.max(0, it.pts.length - 260), to: it.pts.length + 2 });
   });
   ch?.remove();
@@ -658,12 +837,12 @@ function bindMkt(el, key, redraw) {
   $$('[data-mkt]', el).forEach((b) => b.onclick = () => { if (cfg[key] === b.dataset.mkt) return; cfg[key] = b.dataset.mkt; saveCfg(); if (autoChart) { autoChart.remove(); autoChart = null; } redraw(); });
 }
 function stockAutoPlan() {
-  return `<div class="pg"><h2 class="pt">주식 자동매매 <small>준비 중</small></h2><p class="sub">코인과 같은 방식으로 — 가설 → 검증 → 가상매매 봇 → 여기 표에 성적</p>
+  return `<div class="pg"><h2 class="pt">주식 <small>매매 봇 대신 적립 + 위험 관리</small></h2><p class="sub">주말 연구(약 1,700개 규칙·팩터) 결론: 매매로 지수를 이기는 규칙은 없음 → 검증 탭 '주식' 요약 참고</p>
     <div class="tiles">
-      <div class="tile"><small>1단계 · 검증 ✓</small><b style="font-size:16px">48개 → K8 하나 남음 (보류)</b><em>변동성 맞춤 비중 — 큰 하락은 확실히 덜 맞지만 수익 개선은 설정·시장 따라 갈림 · 검증 탭 '주식'</em></div>
-      <div class="tile"><small>2단계 · 가상매매 (결정 대기)</small><b style="font-size:16px">K8 관찰 · SPY · QQQ</b><em>매일 장 마감 뒤 목표 비중 계산, 0.1 넘게 바뀔 때만 알림 (연 ~13회)</em></div>
-      <div class="tile"><small>3단계 · 나란히 보기</small><b style="font-size:16px">코인 봇과 같은 표</b><em>기준선: S&P500 · 코스피 그냥 보유</em></div>
-      <div class="tile"><small>나중에</small><b style="font-size:16px">코인 : 주식 비율</b><em>기록이 쌓이면 두 쪽에 나눠 돌리기</em></div>
+      <div class="tile"><small>기본 · 적립</small><b style="font-size:16px">넓고 싼 지수 ETF</b><em>S&P500 · 전세계 · (IRP 는 TDF2060) — 폭락에 팔지 않는 게 수익의 대부분</em></div>
+      <div class="tile"><small>선택 · 낙폭 줄이기 (보류)</small><b style="font-size:16px">K8 변동성 맞춤</b><em>SPY·QQQ 에서 효과 큼 (낙폭 −35% → −20%) · 관찰용 알림 가상매매는 결정 대기</em></div>
+      <div class="tile"><small>대기</small><b style="font-size:16px">국장 종목 단위 팩터</b><em>KRX 로그인 잠금 해제 뒤 factor_fetch kr → 상장폐지 포함 검증</em></div>
+      <div class="tile"><small>매매는 여기서</small><b style="font-size:16px">코인 자동매매</b><em>TSB7 등 검증 통과 규칙 — 위 '코인' 탭</em></div>
     </div></div>`;
 }
 
@@ -911,6 +1090,21 @@ function pageAsset(el) {
 
 // ───────────────────────────── 검증 지도 (공개 research.json)
 const LAB_ORDER = ['run', 'keep', 'hold', 'no'];
+function stockJourney() {
+  const J = [
+    ['12-05', '코인 전략 그대로 옮기기 (stock_lab v1)', 'TSB7 · B-Xtrender · 켈트너 · 급락 매수를 미장·국장 ETF 에 → 미장은 전부 그냥 보유(샤프 0.94)보다 나쁨. 진짜 신호는 RSI2 단기 반등 하나 (무작위 98%) · 노출 6% 라 수익은 작음.'],
+    ['12-05', '데이터 다시 받기 (stock_fetch v2.2)', '국장은 네이버로 상장 이후 전체 (FinanceDataReader 3,000일 한계 해결) · 야후 공휴일 행이 섞여 생긴 가짜 급등락 제거 · 1h·4h 추가.'],
+    ['12-05', '주식용 가설 48개 통합 검증 (lab2)', '흔한 조합 · 트레이딩뷰 · 유튜브(변동성 돌파·무한매수법 등) · 논문 → 매매로 지수를 이긴 것 없음. 통과는 "큰 하락 줄이기" 계열(변동성 맞춤 D10 · 200일선 월말)뿐.'],
+    ['12-05', '심층 검증 (lab3) → 마지막 점검 (설정 162개)', 'K8 변동성 맞춤(목표 = 자기 3년 변동성) 채택 → 마지막 점검에서 보류: 낙폭 줄이기는 162개 설정 모두 확실 (지수 −51% → −32%), 수익 개선은 설정·시장 따라 갈림. 국장 변동성 돌파의 높은 성적은 얇은 ETF 데이터 착시로 확인.'],
+    ['12-06', '규칙 무에서 찾기 (TSB7 찾던 방식, 1,632 규칙 × 6 묶음)', '해마다 작년까지 기록으로 고른 규칙 → 6묶음 중 2곳만 무작위보다 나음 → 찾기가 통하지 않음. 그럴듯했던 두 단서는 우연히 걸린 설정(이웃 3%)과 생존 편향(대형주 목록)이었음.'],
+    ['12-06', '팩터 투자 (미장: Ken French 1963~ + 실제 팩터 ETF 28개)', '1963~2006 은 가치·모멘텀·수익성이 시장보다 연 2~7%p 높았지만 2007년 뒤엔 대부분 뒤처짐. 실제 ETF 는 2015년 뒤 4/28 만 SPY 초과 (그것도 성장·기술주). 국장 종목 단위 팩터는 KRX 로그인 잠금으로 대기.'],
+  ];
+  return `<section class="pg" style="margin-bottom:14px"><h2 class="pt">주식 연구 요약 <small>2026-12-05 ~ 06 · 시도한 규칙 약 1,700개</small></h2>
+    <ol class="journey">${J.map(([d, t, b]) => `<li><time class="num">${d}</time><div><b>${esc(t)}</b><p>${esc(b)}</p></div></li>`).join('')}</ol>
+    <div class="concl"><b>결론</b>주식(대형·유동 종목)에서 공개 데이터로 만든 매매 규칙·팩터로 지수를 꾸준히 이기는 방법은 찾지 못했어요. 전문 펀드의 대부분도 15년 기준 S&P500 에 집니다.
+      → <b style="display:inline">주식 = 넓고 싼 지수 ETF 를 꾸준히 적립하고 폭락에 팔지 않기</b> (필요하면 K8 같은 변동성 맞춤으로 낙폭만 줄이기) · <b style="display:inline">코인 = 검증된 규칙(TSB7 등)으로 매매</b> · 한탕은 정해 둔 소액만.</div>
+    <p class="note" style="margin-top:8px">남은 문: 국장 종목 단위 팩터 (KRX 잠금 해제 뒤) · 가격이 아닌 데이터 (외국인·기관 수급, 실적 발표) · K8 관찰용 가상매매 여부</p></section>`;
+}
 function pageLab(el) {
   if (!LAB) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }
   const q = (ui.labQ || '').trim().toLowerCase(), f = ui.labV || 'all';
@@ -928,7 +1122,7 @@ function pageLab(el) {
     if (!xs.length || (f !== 'all' && f !== v)) return '';
     return `<section class="labsec lv-${v}"><h3>${LAB.verdicts[v]}</h3><ul>${xs.map((x) => `<li><span class="tag sm">${esc(x.cat)}</span><div><b>${esc(x.name)}</b>${body(x)}</div><time class="num mute">${esc(String(x.date).slice(5))}</time></li>`).join('')}</ul></section>`;
   };
-  el.innerHTML = mktBar('labMkt', mk === 'coin' ? '코인 전략' : '주식 전략', { coin: LAB.items.filter((x) => (x.mkt || 'coin') === 'coin').length, stock: LAB.items.filter((x) => x.mkt === 'stock').length }) + `<div class="pg"><h2 class="pt">검증 지도 <small>${inMk.length}개 · ${esc(LAB.updated)}</small></h2>
+  el.innerHTML = mktBar('labMkt', mk === 'coin' ? '코인 전략' : '주식 전략', { coin: LAB.items.filter((x) => (x.mkt || 'coin') === 'coin').length, stock: LAB.items.filter((x) => x.mkt === 'stock').length }) + (mk === 'stock' && !q ? stockJourney() : '') + `<div class="pg"><h2 class="pt">검증 지도 <small>${inMk.length}개 · ${esc(LAB.updated)}</small></h2>
     <div class="labbar"><input id="labQ" type="search" placeholder="찾기 — 예: 엘리어트, RSI, 숏" value="${esc(ui.labQ || '')}"><div class="seg">${seg}</div></div>
     ${LAB_ORDER.map(sec).join('') || `<div class="empty">${inMk.length ? '맞는 항목이 없어요.' : '주식 전략 검증은 아직 없어요. 미장·국장 연구를 시작하면 여기에 쌓여요.'}</div>`}</div>`;
   bindMkt(el, 'labMkt', () => pageLab(el));
@@ -1013,7 +1207,8 @@ function bind() {
 }
 async function loadStatic() {
   const get = (f) => fetch(f, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null);
-  const [b, l, n] = await Promise.all([get('bands.json'), get('research.json'), get('learn.json')]);
+  const [b, l, n, r] = await Promise.all([get('bands.json'), get('research.json'), get('learn.json'), get('regime.json')]);
+  if (r) REG = r;
   if (b) BANDS = b;
   if (l) LAB = l;
   if (n) LEARN = n;

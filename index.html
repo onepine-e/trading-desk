@@ -315,6 +315,32 @@ tr.tick-up td{background:var(--upbg)}tr.tick-dn td{background:var(--dnbg)}
 .seg.big button{padding:8px 22px;font-size:15px}
 @media (prefers-reduced-motion:reduce){i.ldot,.lv.on i{animation:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ── v3.2 전문 분석 */
+.bigm .info p{margin:0 0 4px}.bigm .info p:last-child{margin:0}
+.bigm .stats{grid-template-columns:repeat(4,1fr)}
+.pro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pro>div{background:var(--panel2);border-radius:10px;padding:8px 11px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.pro small{font-size:11.5px;color:var(--mute)}.pro b{font-size:15px}.pro b small{font-size:11px;font-weight:500}
+.pro em{font-style:normal;font-size:12px;color:var(--fg2);line-height:1.5}
+@media (max-width:760px){.pro{grid-template-columns:1fr}}
+.brt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto}
+.brt .brh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin-bottom:6px}.brt .brh b{font-size:13.5px}
+.brt table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:460px}
+.brt th{font-weight:600;color:var(--mute);text-align:right;padding:4px 6px;font-size:11.5px;line-height:1.3}.brt th:first-child,.brt td:first-child{text-align:left}
+.brt td{padding:5px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.brt td small{display:block;font-size:10.5px;color:var(--mute);font-weight:500}
+.brt tr.now td{background:var(--accbg);font-weight:700}
+.regime .rg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:5px;margin-top:9px}
+.rgi{display:flex;align-items:center;gap:7px;background:var(--panel);border-radius:9px;padding:5px 9px;font-size:12.5px;min-width:0}
+.rgi i{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}.rgi.on i{background:var(--ok)}.rgi.off i{background:var(--warn)}
+.rgi span{font-weight:700;flex:none}.rgi em{font-style:normal;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.journey{display:flex;flex-direction:column;gap:0;margin:6px 0 4px}
+.journey li{display:grid;grid-template-columns:64px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line);list-style:none}
+.journey li:first-child{border-top:0}.journey time{font-size:12px;color:var(--mute);padding-top:2px}
+.journey b{font-size:14.5px}.journey p{margin:2px 0 0;font-size:13.5px;color:var(--fg2);line-height:1.6}
+.concl{background:var(--panel2);border-radius:12px;padding:12px 14px;margin-top:10px;font-size:14px;line-height:1.7}
+.concl b{display:block;margin-bottom:2px}
 </style>
 </head>
 <body>
@@ -339,7 +365,7 @@ tr.tick-up td{background:var(--upbg)}tr.tick-dn td{background:var(--dnbg)}
 <div class="toast" id="toast"></div>
 <div id="modalRoot"></div>
 <script src="vendor/lightweight-charts-5.1.0.js"></script><!-- 외부 CDN 대신 이 저장소에 둔 사본 -->
-<script src="engine.js?v=202612060820"></script><!-- Claude 계좌 통계 계산에만 사용 -->
-<script src="app.js?v=202612060820"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
+<script src="engine.js?v=202612060930"></script><!-- Claude 계좌 통계 계산에만 사용 -->
+<script src="app.js?v=202612060930"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
 </body>
 </html>
