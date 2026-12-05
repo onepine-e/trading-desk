@@ -13,7 +13,7 @@
   - 봇: `paper/*/equity.csv` · `trades.csv` · `reconcile.csv` · `watch.json`
   - Claude 계좌·브리핑: `desk/claude/state.json` · `desk/briefings/` (매일 09:20·21:20 예약 작업)
   - 코인 숫자: `desk/market.json`
-  - 세계 시장 지표: `desk/macro.json` · 뉴스: `desk/news.json` — `macro_snap.py` (v1.1). 봇 워크플로가 4시간마다, `macro.yml` 이 그 사이 2시간마다(한국시간 홀수시 40분) 받음. 지표는 CNBC 일봉 + 지금 시세, 코인은 바이낸스. 뉴스는 연합뉴스·한국경제·매일경제·블록미디어·구글 뉴스(코인)·CNBC·미국 연준 RSS.
+  - 세계 시장 지표: `desk/macro.json` · 뉴스: `desk/news.json` — `macro_snap.py` (v1.1). 봇 워크플로가 4시간마다 받음 (`macro.yml` 은 수동 실행용). 지표는 CNBC 일봉 + 지금 시세, 코인은 바이낸스. 뉴스는 연합뉴스·한국경제·매일경제·블록미디어·구글 뉴스(코인)·CNBC·미국 연준 RSS.
   - 자산: **`desk-ledger` 브랜치의 `desk/ledger.json`** — 화면에서 바꾸면 1초쯤 뒤 저장, 두 기기에서 동시에 바꾸면 항목별로 합침.
 - **은행 연결:** 개인이 자기 계좌를 프로그램으로 직접 읽는 은행 API 는 사업자용이라 쓸 수 없습니다. 잔액은 한 달에 한 번 손으로 넣습니다.
 
