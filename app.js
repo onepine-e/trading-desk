@@ -660,8 +660,8 @@ function bindMkt(el, key, redraw) {
 function stockAutoPlan() {
   return `<div class="pg"><h2 class="pt">주식 자동매매 <small>준비 중</small></h2><p class="sub">코인과 같은 방식으로 — 가설 → 검증 → 가상매매 봇 → 여기 표에 성적</p>
     <div class="tiles">
-      <div class="tile"><small>1단계 · 검증</small><b style="font-size:16px">미장·국장 전략 연구</b><em>검증 탭 '주식'에 결과가 쌓여요</em></div>
-      <div class="tile"><small>2단계 · 가상매매</small><b style="font-size:16px">통과한 전략만 봇으로</b><em>증권사 모의투자 또는 자체 가상 계좌</em></div>
+      <div class="tile"><small>1단계 · 검증 ✓</small><b style="font-size:16px">48개 → K8 하나 남음 (보류)</b><em>변동성 맞춤 비중 — 큰 하락은 확실히 덜 맞지만 수익 개선은 설정·시장 따라 갈림 · 검증 탭 '주식'</em></div>
+      <div class="tile"><small>2단계 · 가상매매 (결정 대기)</small><b style="font-size:16px">K8 관찰 · SPY · QQQ</b><em>매일 장 마감 뒤 목표 비중 계산, 0.1 넘게 바뀔 때만 알림 (연 ~13회)</em></div>
       <div class="tile"><small>3단계 · 나란히 보기</small><b style="font-size:16px">코인 봇과 같은 표</b><em>기준선: S&P500 · 코스피 그냥 보유</em></div>
       <div class="tile"><small>나중에</small><b style="font-size:16px">코인 : 주식 비율</b><em>기록이 쌓이면 두 쪽에 나눠 돌리기</em></div>
     </div></div>`;
