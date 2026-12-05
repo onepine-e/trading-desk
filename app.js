@@ -13,7 +13,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 불가 (사생활 보호 모드 등) */ } },
 };
-const cfg = Object.assign({ owner: '', repo: 'tsb7-paper', branch: 'main', token: '', theme: 'system', hideLines: [], macroRange: 90 }, LS.get('desk.cfg', {}));
+const cfg = Object.assign({ owner: '', repo: 'tsb7-paper', branch: 'main', token: '', theme: 'system', hideLines: [], macroRange: 90, autoMkt: 'coin', labMkt: 'coin' }, LS.get('desk.cfg', {}));
 const saveCfg = () => LS.set('desk.cfg', cfg);
 
 let CL = null, BRIEFS = [], BRIEF_TXT = {}, BOT = null, MKT = null, MACRO = null, NEWS = null;
@@ -54,10 +54,11 @@ function toast(msg, ms = 5000) {
 function modal(html, buttons, onOpen) {
   return new Promise((res) => {
     const root = $('#modalRoot');
-    root.innerHTML = `<div class="modal"><div>${html}${buttons.length ? `<div class="row" style="justify-content:flex-end">${buttons.map((b, i) => `<button class="btn2 ${b.cls || ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : ''}</div></div>`;
+    root.innerHTML = `<div class="modal"><div><button class="mx" aria-label="닫기" title="닫기 (Esc)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html}${buttons.length ? `<div class="row" style="justify-content:flex-end">${buttons.map((b, i) => `<button class="btn2 ${b.cls || ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : ''}</div></div>`;
     const close = (v) => { root.innerHTML = ''; res(v); };
     $$('button[data-i]', root).forEach((b) => b.onclick = () => { const i = +b.dataset.i; const v = buttons[i].value?.(root); if (v === false) return; close(v ?? buttons[i].ret); });
     $('.modal', root).onclick = (e) => { if (e.target.classList.contains('modal')) close(null); };
+    $('.mx', root).onclick = () => close(null);
     onOpen?.(root, close);
   });
 }
@@ -118,7 +119,7 @@ async function loadShared() {
   if (cl !== keep) CL = cl;
   if (br !== keep) BRIEFS = br || [];
   if (mk !== keep) MKT = mk;
-  if (mc !== keep) MACRO = mc;
+  if (mc !== keep) { MACRO = mc; reapplyLive(); }
   if (nw !== keep) NEWS = nw;
   if (bot !== keep) BOT = bot;
   const fails = [cl, br, mk, mc, nw, bot].filter((x) => x === keep).length;
@@ -336,7 +337,7 @@ const KEYS = ['spx', 'ndx', 'kospi', 'usdkrw', 'us10y', 'vix', 'btc', 'gold'];
 function keyCard(k) {
   const it = M(k), s = it && mstat(it); if (!s) return '';
   const [lc, lt] = level(it, s);
-  return `<button class="kc${it.stale ? ' stale' : ''}" data-mk="${k}"><span class="kn"><span>${esc(it.name)}</span></span><span class="kv num">${fmtM(s.last, it)}</span><span class="kd num">${chgTxt(it, s)}</span>${sparkSvg(it.pts, 30)}<span class="kl ${lc}">${esc(lt)}</span></button>`;
+  return `<button class="kc${it.stale ? ' stale' : ''}" data-mk="${k}"><span class="kn"><span>${esc(it.name)}</span>${liveDot(it)}</span><span class="kv num">${fmtM(s.last, it)}</span><span class="kd num">${chgTxt(it, s)}</span>${sparkSvg(it.pts, 30)}<span class="kl ${lc}">${esc(lt)}</span></button>`;
 }
 function newsBox() {
   if (!NEWS?.cats) return '<div class="empty">뉴스는 다음 갱신(2시간마다) 때 들어와요.</div>';
@@ -352,11 +353,122 @@ function hotBox() {
   if (!H.length) return '<div class="empty">아직 여러 언론이 함께 다룬 뉴스가 없어요.</div>';
   return `<div class="nlist">${H.map((x) => `<a class="ni" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><span class="nt">${esc(x.title)}</span><span class="nm"><span class="cnt">${x.srcs}곳 · ${x.n}건</span>${esc(x.src)} · ${ago(x.t)}</span></a>`).join('')}</div>`;
 }
+// ───────────────────────────── 실시간 시세 — 브라우저가 직접 받음 (미국 주식·지수·금리·환율·원자재 = CNBC, 코인 = 바이낸스)
+// 장이 열려 있으면 15초, 아니면 60초마다. 시황 탭을 보고 있을 때만. 받은 값은 LIVEQ 에 두고, 4시간·2시간 스냅샷을 다시 읽어도 더 새 값이면 그대로 얹음.
+const LIVEQ = {};
+let LIVE_T = 0, LIVE_BUSY = false, LIVE_ERR = 0;
+const CNBC_Q = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol';
+const nnum = (x) => { const v = parseFloat(String(x ?? '').replace(/[,%+]/g, '')); return isFinite(v) ? v : null; };
+function cnbcMs(s) {        // "2026-12-04T16:45:25.000-0500" → ms
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?([+-]\d{2})(\d{2})$/.exec(s || '');
+  return m ? Date.parse(`${m[1]}${m[2]}:${m[3]}`) : null;
+}
+function applyQ(it, q) {    // 일봉 마지막 칸(같은 날)을 지금 값으로 바꾸거나, 새 날이면 한 칸 추가 → 위·아래 몇 틱 움직였는지 돌려줌
+  const old = it.q?.last;
+  it.q = { ...(it.q || {}), ...q };
+  const P = it.pts;
+  if (P?.length && q.day != null) {
+    const d = Math.floor(q.day / 86400), ld = Math.floor(P[P.length - 1][0] / 86400);
+    if (d === ld) P[P.length - 1] = [P[P.length - 1][0], q.last];
+    else if (d > ld) P.push([q.day, q.last]);
+  }
+  LIVEQ[it.k] = q;
+  return old != null && old !== q.last ? (q.last > old ? 1 : -1) : 0;
+}
+function reapplyLive() {
+  for (const it of MACRO?.items || []) { const q = LIVEQ[it.k]; if (q && (!it.q?.t || q.t > it.q.t)) applyQ(it, q); }
+}
+const liveOn = (it) => !!LIVEQ[it.k] && now() - LIVEQ[it.k].t < 20 * 60000 && /REG|24/.test(LIVEQ[it.k].st || '');
+const liveDot = (it) => liveOn(it) ? '<i class="ldot" title="장중 실시간"></i>' : '';
+function anyOpen() { return sessions().some((x) => x[1]); }
+function liveTxt(upd) {
+  if (LIVE_T && now() - LIVE_T < 3 * 60000) return `<span class="lv ${anyOpen() ? 'on' : ''}"><i></i>${anyOpen() ? '실시간' : '장 마감'} · ${new Date(LIVE_T).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>`;
+  return upd ? `${ago(upd)} 받은 값` : '';
+}
+async function liveTick() {
+  if (LIVE_BUSY || document.visibilityState !== 'visible' || ui.page !== 'home' || !MACRO?.items?.length) return;
+  LIVE_BUSY = true;
+  const moved = {};
+  let ok = false;
+  try {
+    const cn = MACRO.items.filter((x) => x.src === 'CNBC' && !/-KR$/.test(x.sym));     // 한국 개별 종목은 CNBC 지금 시세가 없음
+    for (let i = 0; i < cn.length; i += 15) {
+      const part = cn.slice(i, i + 15);
+      const r = await fetch(`${CNBC_Q}?symbols=${encodeURIComponent(part.map((x) => x.sym).join('|'))}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1`, { cache: 'no-store', credentials: 'omit' }).catch(() => null);
+      if (!r?.ok) continue;
+      let L = (await r.json().catch(() => null))?.FormattedQuoteResult?.FormattedQuote || [];
+      if (!Array.isArray(L)) L = [L];
+      for (const q of L) {
+        const it = part.find((x) => x.sym === q.symbol), last = nnum(q.last);
+        if (!it || last == null || !q.last_time) continue;
+        const prev = nnum(q.previous_day_closing), cp = nnum(q.change_pct), lt = String(q.last_time);
+        const day = Date.UTC(+lt.slice(0, 4), +lt.slice(5, 7) - 1, +lt.slice(8, 10)) / 1000;
+        moved[it.k] = applyQ(it, { last, prev, chg: it.unit === '%' ? null : cp != null ? cp / 100 : prev ? last / prev - 1 : null, t: cnbcMs(lt) || now(), st: q.curmktstatus || '', day: isFinite(day) ? day : null });
+        ok = true;
+      }
+    }
+    // 한국 개별 종목: 지금 시세가 없어서 CNBC 차트의 1분봉 마지막 값 (국장 시간 + 마감 뒤 1시간)
+    const kst = new Date(now() + KSTS * 1000), kMin = kst.getUTCHours() * 60 + kst.getUTCMinutes(), kWk = kst.getUTCDay() > 0 && kst.getUTCDay() < 6;
+    if (kWk && kMin >= 535 && kMin < 990) {
+      const ymd = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
+      const from = ymd(now() + KSTS * 1000 - 864e5), to = ymd(now() + KSTS * 1000 + 864e5);
+      for (const it of MACRO.items.filter((x) => /-KR$/.test(x.sym))) {
+        const r = await fetch(`https://ts-api.cnbc.com/harmony/app/bars/${encodeURIComponent(it.sym)}/1M/${from}000000/${to}000000/adjusted/EST5EDT.json`, { cache: 'no-store', credentials: 'omit' }).catch(() => null);
+        const B = r?.ok ? (await r.json().catch(() => null))?.barData?.priceBars || [] : [];
+        const b = B[B.length - 1], last = nnum(b?.close), t = +b?.tradeTimeinMills;
+        if (last == null || !t) continue;
+        const day = Math.floor((t / 1000 + KSTS) / 86400) * 86400, P = it.pts;
+        const prev = P.length && Math.floor(P[P.length - 1][0] / 86400) === day / 86400 ? P[P.length - 2]?.[1] : P[P.length - 1]?.[1];
+        moved[it.k] = applyQ(it, { last, prev, chg: prev ? last / prev - 1 : null, t, st: kMin < 930 ? 'REG_MKT' : 'POST_MKT', day });
+        ok = true;
+      }
+    }
+    const bn = MACRO.items.filter((x) => x.src === '바이낸스');
+    if (bn.length) {
+      const r = await fetch(`https://api.binance.com/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(bn.map((x) => x.sym)))}`, { cache: 'no-store', credentials: 'omit' }).catch(() => null);
+      const L = r?.ok ? await r.json().catch(() => []) : [];
+      for (const q of L) {
+        const it = bn.find((x) => x.sym === q.symbol), last = nnum(q.price);
+        if (!it || last == null) continue;
+        const prev = it.q?.prev ?? it.pts[it.pts.length - 2]?.[1];
+        moved[it.k] = applyQ(it, { last, prev, chg: prev ? last / prev - 1 : null, t: now(), st: '24시간', day: Math.floor(now() / 864e5) * 86400 });
+        ok = true;
+      }
+    }
+    if (ok) { LIVE_T = now(); LIVE_ERR = 0; refreshLive(moved); } else LIVE_ERR++;
+  } finally { LIVE_BUSY = false; }
+}
+function liveLoop() {
+  const wait = LIVE_ERR > 3 ? 120000 : anyOpen() ? 15000 : 60000;
+  liveTick().finally(() => setTimeout(liveLoop, wait));
+}
+function refreshLive(moved) {      // 화면 전체를 다시 그리지 않고 숫자 칸만 바꿈 (스크롤·열어 둔 뉴스 그대로)
+  const el = $('#pg-home'); if (!el || el.hidden || !el.querySelector('.home')) return;
+  const days = cfg.macroRange || 90;
+  const swap = (n, html) => {
+    if (!html) return;
+    const t = document.createElement('template'); t.innerHTML = html.trim();
+    const nn = t.content.firstElementChild; if (!nn) return;
+    n.replaceWith(nn);
+    const dir = moved[nn.dataset.mk];
+    if (dir) { nn.classList.add(dir > 0 ? 'tick-up' : 'tick-dn'); setTimeout(() => nn.classList.remove('tick-up', 'tick-dn'), 1200); }
+    if (nn.dataset.mk) nn.onclick = (e) => { e.preventDefault(); macroBig(nn.dataset.mk); };
+  };
+  $$('.kc[data-mk]', el).forEach((n) => swap(n, keyCard(n.dataset.mk)));
+  $$('tr[data-mk]', el).forEach((n) => { const it = M(n.dataset.mk); if (it) swap(n, stockRow(it)); });
+  $$('.mcard[data-mk]', el).forEach((n) => { const it = M(n.dataset.mk); if (it) swap(n, macroCard(it, days)); });
+  const mb = $('.mood', el); if (mb) { const h = moodBox(); if (h) { const t = document.createElement('template'); t.innerHTML = h.trim(); mb.replaceWith(t.content.firstElementChild); } }
+  const ls = $('#liveStat'); if (ls) ls.innerHTML = liveTxt(Math.max(MACRO?.t || 0, NEWS?.t || 0));
+}
 function stockBox() {
   const xs = (MACRO?.items || []).filter((x) => x.group === '주요 종목');
   if (!xs.length) return '<div class="empty">주요 종목은 다음 갱신 때 들어와요.</div>';
-  return `<table class="stk"><tbody>${xs.map((it) => { const s = mstat(it); if (!s) return ''; const c = s.d1 > 0 ? 'up' : s.d1 < 0 ? 'dn' : 'z';
-    return `<tr data-mk="${it.k}"><td class="sn">${esc(it.name)}<small>${esc(it.sym.replace(/-KR$/, ''))}</small></td><td class="r num">${fmtM(s.last, it)}</td><td class="r"><span class="chip ${c} num ${c === 'z' ? '' : c}">${fpct(s.d1, 1)}</span></td><td class="r num hide-s">${chgTxt(it, s, 'm1')}<div class="note" style="font-size:11px">1개월</div></td><td class="hide-s" style="width:110px">${sparkSvg(it.pts, 30, 28)}</td></tr>`; }).join('')}</tbody></table>`;
+  return `<table class="stk"><tbody>${xs.map(stockRow).join('')}</tbody></table>`;
+}
+function stockRow(it) {
+  const s = mstat(it); if (!s) return '';
+  const c = s.d1 > 0 ? 'up' : s.d1 < 0 ? 'dn' : 'z';
+  return `<tr data-mk="${it.k}"><td class="sn">${esc(it.name)}<small>${esc(it.sym.replace(/-KR$/, ''))}${liveDot(it)}</small></td><td class="r num">${fmtM(s.last, it)}</td><td class="r"><span class="chip ${c} num ${c === 'z' ? '' : c}">${fpct(s.d1, 1)}</span></td><td class="r num hide-s">${chgTxt(it, s, 'm1')}<div class="note" style="font-size:11px">1개월</div></td><td class="hide-s" style="width:110px">${sparkSvg(it.pts, 30, 28)}</td></tr>`;
 }
 function learnBox() {
   const L = LEARN?.items || [];
@@ -388,12 +500,12 @@ async function macroBig(k) {
   const s = mstat(it), [lc, lt] = level(it, s), inf = INFO[k] || ['', ''];
   const sp = k === 'us10y' || k === 'us2y' ? (() => { const a = mstat(M('us10y') || {}), b = mstat(M('us2y') || {}); return a && b ? a.last - b.last : null; })() : null;
   let ch = null;
-  const q = it.q, st = q?.st === 'REG_MKT' ? (MACRO.t - q.t < 20 * 60000 ? '장중' : '') : q?.st === 'POST_MKT' ? '장 마감 후' : q?.st === 'PRE_MKT' ? '장 시작 전' : q?.st === '24시간' ? '24시간 거래' : '';
+  const q = it.q, st = q?.st === 'REG_MKT' ? (now() - q.t < 20 * 60000 ? '장중' : '') : q?.st === 'POST_MKT' ? '장 마감 후' : q?.st === 'PRE_MKT' ? '장 시작 전' : q?.st === '24시간' ? '24시간 거래' : '';
   await modal(`<div class="bigm" style="display:flex;flex-direction:column;gap:12px"><div><b style="font-size:19px">${esc(it.name)}</b> <span class="note">${esc(it.sym)} · ${esc(it.src)}${q ? ` · ${ftime(q.t)} ${st}` : ''}</span>
       <div style="display:flex;align-items:baseline;gap:10px;margin-top:2px"><span class="bigv num" style="font-size:28px">${fmtM(s.last, it)}</span><b class="num">${chgTxt(it, s)}</b></div>${lt ? `<span class="tag ${lc === 'warn' ? 'acc' : lc === 'good' ? 'ok' : ''}">${esc(lt)}</span>` : ''}</div>
     ${inf[0] ? `<div class="info"><b>이게 뭐예요?</b> ${esc(inf[0])}${inf[1] ? `<br><b>어떻게 읽어요?</b> ${esc(inf[1])}` : ''}${sp != null ? `<br><b>장단기 금리차 (10년 − 2년):</b> <span class="${sp < 0 ? 'dn' : ''}">${sp > 0 ? '+' : ''}${sp.toFixed(2)}%p</span> ${sp < 0 ? '— 역전 상태 (경기 둔화를 예상한다는 뜻)' : '— 정상 (양수)'}` : ''}</div>` : ''}
     <div class="stats"><div><small>1주</small><b class="num">${chgTxt(it, s, 'w1')}</b></div><div><small>1개월</small><b class="num">${chgTxt(it, s, 'm1')}</b></div><div><small>1년</small><b class="num">${rate(it) ? (() => { const v = s.last - (it.pts.find((p) => p[0] >= it.pts[it.pts.length - 1][0] - 365 * 86400) || it.pts[0])[1]; return `<span class="${cls(v)}">${v > 0 ? '+' : ''}${v.toFixed(2)}%p</span>`; })() : pc1(s.y1)}</b></div><div><small>1년 최고 · 최저</small><b class="num" style="font-size:13px">${fmtM(s.hi, it)} · ${fmtM(s.lo, it)}</b></div></div>
-    <div id="bigM" style="height:min(320px,45vh)"></div><div class="note">일봉 종가 2년 · 오늘 값은 ${q ? '지금 시세' : '마지막 종가'}</div></div>`, [{ label: '닫기', ret: null }], (root) => {
+    <div id="bigM" style="height:min(320px,45vh)"></div><div class="note">일봉 종가 2년 · 오늘 값은 ${q ? '지금 시세' : '마지막 종가'}</div></div>`, [], (root) => {
     if (!LC) return;
     ch = LC.createChart($('#bigM', root), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--ui'), fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: cssv('--line') } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false },
@@ -494,7 +606,7 @@ async function pageHome(el) {
   const upd = Math.max(MACRO?.t || 0, NEWS?.t || 0);
   el.innerHTML = `<div class="home">
     <div class="hcol">
-      <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note">${upd ? `${ago(upd)} 받은 값` : ''}</span></div>
+      <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span></div>
         ${moodBox()}${latestBrief()}</section>
       <section class="pg" style="--o:2"><h2 class="pt">핵심 지표 <small>누르면 설명과 큰 차트</small></h2><p class="sub">오늘 변화 · 최근 1개월 그래프 · 지금 수준</p><div class="keys">${KEYS.map(keyCard).join('')}</div></section>
       <section class="pg" style="--o:5"><h2 class="pt">주요 종목 <small>미국 빅테크 · 반도체 · 한국 대표주</small></h2><p class="sub">오늘 등락 · 1개월 변화</p>${stockBox()}</section>
@@ -537,10 +649,29 @@ async function showBrief() {
   $('#bview').innerHTML = BRIEF_TXT[e.id] == null ? '<div class="empty">불러오지 못했어요</div>' : docHtml(e, BRIEF_TXT[e.id]);
 }
 
+// ───────────────────────────── 코인 / 주식 나누기 (자동매매 · 검증)
+function mktBar(key, sub, cnt) {
+  const v = cfg[key] || 'coin';
+  return `<div class="mktbar"><div class="seg big">${[['coin', '코인'], ['stock', '주식']].map(([k, t]) => `<button data-mkt="${k}" class="${v === k ? 'on' : ''}">${t}${cnt ? ` <span class="num mute">${cnt[k]}</span>` : ''}</button>`).join('')}</div><span class="note">${esc(sub)}</span></div>`;
+}
+function bindMkt(el, key, redraw) {
+  $$('[data-mkt]', el).forEach((b) => b.onclick = () => { if (cfg[key] === b.dataset.mkt) return; cfg[key] = b.dataset.mkt; saveCfg(); if (autoChart) { autoChart.remove(); autoChart = null; } redraw(); });
+}
+function stockAutoPlan() {
+  return `<div class="pg"><h2 class="pt">주식 자동매매 <small>준비 중</small></h2><p class="sub">코인과 같은 방식으로 — 가설 → 검증 → 가상매매 봇 → 여기 표에 성적</p>
+    <div class="tiles">
+      <div class="tile"><small>1단계 · 검증</small><b style="font-size:16px">미장·국장 전략 연구</b><em>검증 탭 '주식'에 결과가 쌓여요</em></div>
+      <div class="tile"><small>2단계 · 가상매매</small><b style="font-size:16px">통과한 전략만 봇으로</b><em>증권사 모의투자 또는 자체 가상 계좌</em></div>
+      <div class="tile"><small>3단계 · 나란히 보기</small><b style="font-size:16px">코인 봇과 같은 표</b><em>기준선: S&P500 · 코스피 그냥 보유</em></div>
+      <div class="tile"><small>나중에</small><b style="font-size:16px">코인 : 주식 비율</b><em>기록이 쌓이면 두 쪽에 나눠 돌리기</em></div>
+    </div></div>`;
+}
+
 // ───────────────────────────── 자동매매: 요약 · 계좌 (묶음별) · 수익률 그래프 · TSB7 대기 · 규칙
 let autoChart = null;
 const BOT_GROUPS = [['TSB7 추세 (4시간봉 20일 고점 돌파)', ['A', 'B', 'C', 'D']], ['급락 매수 · 저점 반등', ['E', 'F', 'G']], ['B-Xtrender', ['H', 'I']], ['Claude 연습 계좌', ['CL']], ['비교 기준선', ['BH', 'BF']]];
 function pageAuto(el) {
+  if (cfg.autoMkt === 'stock') { el.innerHTML = mktBar('autoMkt', '주식 (미장·국장)') + stockAutoPlan(); bindMkt(el, 'autoMkt', () => pageAuto(el)); return; }
   if (!ghOn()) return needGH(el, '자동매매 기록');
   if (!BOT) { el.innerHTML = `<div class="pg"><div class="empty">${SHARED.live ? '봇 기록을 읽지 못했어요 — 5분 뒤 다시 시도해요.' : '봇 기록 불러오는 중…'}</div></div>`; return; }
   if (autoChart) { autoChart.remove(); autoChart = null; }
@@ -569,7 +700,7 @@ function pageAuto(el) {
       <div class="dsk">${spark(r.hist)}</div><div class="dsk">${r.cl ? '<span class="mute">–</span>' : bandCell(r)}</div>
       <div class="mob"><span>평가 <b class="num">${eq}</b></span><span>최대 낙폭 <b class="num">${dd}</b></span><span>거래 <b class="num">${trades}</b></span>${r.cl ? '' : `<span>${bandCell(r)}</span>`}</div></div>`;
   };
-  el.innerHTML = `<div class="pg"><h2 class="pt">자동매매 <small>${esc(String(x0.time_kst || '').slice(5))} 갱신 · 4시간봉 마감마다${SHARED.live ? '' : SHARED.t ? ` · <span class="acc">${ftime(SHARED.t)} 에 읽은 기록 — 새로 읽는 중…</span>` : ''}</small></h2><p class="sub">업비트 원화 가상매매 봇 (각 1천만원 시작) + Claude 연습 계좌 (2만 USDT)</p>
+  el.innerHTML = mktBar('autoMkt', '코인 (업비트·바이낸스)') + `<div class="pg"><h2 class="pt">자동매매 <small>${esc(String(x0.time_kst || '').slice(5))} 갱신 · 4시간봉 마감마다${SHARED.live ? '' : SHARED.t ? ` · <span class="acc">${ftime(SHARED.t)} 에 읽은 기록 — 새로 읽는 중…</span>` : ''}</small></h2><p class="sub">업비트 원화 가상매매 봇 (각 1천만원 시작) + Claude 연습 계좌 (2만 USDT)</p>
       <div class="tiles">
         <div class="tile"><small>BTC 50일선 필터</small><b class="${fOn ? 'up' : 'dn'}">${fOn ? '켜짐' : '꺼짐'}</b><em>${fOn ? '추세 봇들이 새로 살 수 있어요' : '하락장 — 대부분 현금으로 대기'}</em></div>
         <div class="tile"><small>보유 중인 계좌</small><b class="num">${holding} <em>/ ${live.length}</em></b><em>${holding ? '아래 보유 칸 참고' : '모두 현금'}</em></div>
@@ -590,6 +721,7 @@ function pageAuto(el) {
       <p><span class="tag mdl m-cl">Claude</span> 아침(09:20)·저녁(21:20) 브리핑 때 Claude 가 판단하는 연습 계좌 (바이낸스 현물·선물 USDT).</p>
       <p><span class="tag mdl m-bench">기준</span> BH·BF 는 비교용 기준선.</p>
       <p><b>제때</b> = 하루 한 번 대조 실행이 놓친 매수·늦은 매도를 다음 봉 시가로 반영한 값 (실제와 다를 때만 표시). <b>정상 범위</b> = 2019년부터 아무 날에 시작했다고 치고, 지금과 같은 날수가 지났을 때의 수익률. 띠 밖이면 '평소와 다름'.</p></details></div>`;
+  bindMkt(el, 'autoMkt', () => pageAuto(el));
   if (LC) {
     const rows = BOT_GROUPS.flatMap(([, xs]) => xs).map((a) => byA[a]).filter(Boolean);
     autoChart = LC.createChart($('#autoChart'), { autoSize: true, layout: { background: { type: 'solid', color: cssv('--panel') }, textColor: cssv('--mute'), fontFamily: cssv('--ui'), fontSize: 11, attributionLogo: false },
@@ -786,7 +918,8 @@ function pageLab(el) {
   const body = (x) => (x.how || x.rule)
     ? `${x.how ? `<p class="lr"><em>전략</em><span>${esc(x.how)}</span></p>` : ''}${x.rule ? `<p class="lr"><em>조건</em><span>${esc(x.rule)}</span></p>` : ''}<p class="lr"><em>결과</em><span>${esc(x.why)}</span></p>`
     : `<p>${esc(x.why)}</p>`;
-  const items = LAB.items.filter(hit);
+  const mk = cfg.labMkt || 'coin', inMk = LAB.items.filter((x) => (x.mkt || 'coin') === mk);
+  const items = inMk.filter(hit);
   const cnt = (v) => items.filter((x) => x.v === v).length;
   const seg = [['all', '전체', items.length], ...LAB_ORDER.map((v) => [v, LAB.verdicts[v], cnt(v)])]
     .map(([k, t, n]) => `<button data-labv="${k}" class="${f === k ? 'on' : ''}">${t} <span class="num mute">${n}</span></button>`).join('');
@@ -795,9 +928,10 @@ function pageLab(el) {
     if (!xs.length || (f !== 'all' && f !== v)) return '';
     return `<section class="labsec lv-${v}"><h3>${LAB.verdicts[v]}</h3><ul>${xs.map((x) => `<li><span class="tag sm">${esc(x.cat)}</span><div><b>${esc(x.name)}</b>${body(x)}</div><time class="num mute">${esc(String(x.date).slice(5))}</time></li>`).join('')}</ul></section>`;
   };
-  el.innerHTML = `<div class="pg"><h2 class="pt">검증 지도 <small>${LAB.items.length}개 · ${esc(LAB.updated)}</small></h2>
+  el.innerHTML = mktBar('labMkt', mk === 'coin' ? '코인 전략' : '주식 전략', { coin: LAB.items.filter((x) => (x.mkt || 'coin') === 'coin').length, stock: LAB.items.filter((x) => x.mkt === 'stock').length }) + `<div class="pg"><h2 class="pt">검증 지도 <small>${inMk.length}개 · ${esc(LAB.updated)}</small></h2>
     <div class="labbar"><input id="labQ" type="search" placeholder="찾기 — 예: 엘리어트, RSI, 숏" value="${esc(ui.labQ || '')}"><div class="seg">${seg}</div></div>
-    ${LAB_ORDER.map(sec).join('') || '<div class="empty">맞는 항목이 없어요.</div>'}</div>`;
+    ${LAB_ORDER.map(sec).join('') || `<div class="empty">${inMk.length ? '맞는 항목이 없어요.' : '주식 전략 검증은 아직 없어요. 미장·국장 연구를 시작하면 여기에 쌓여요.'}</div>`}</div>`;
+  bindMkt(el, 'labMkt', () => pageLab(el));
   const inp = $('#labQ');
   inp.oninput = () => { ui.labQ = inp.value; const p = inp.selectionStart; pageLab(el); const n = $('#labQ'); n.focus(); n.setSelectionRange(p, p); };
   $$('[data-labv]', el).forEach((b) => b.onclick = () => { ui.labV = b.dataset.labv; pageLab(el); });
@@ -837,14 +971,14 @@ function setPanel(body) {
 
 // ───────────────────────────── 페이지 (오늘 · 자동매매 · 자산 · 검증)
 const PAGES = ['home', 'auto', 'asset', 'lab'];
-const OLD = { mkt: 'home', trade: 'auto', bot: 'auto', perf: 'auto' };
+const OLD = { mkt: 'home', market: 'home', trade: 'auto', bot: 'auto', perf: 'auto' };
 const ICON = {
-  home: '<path d="M3 12l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  home: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
   auto: '<path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/>',
   asset: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16" cy="14.5" r="1.3"/>',
   lab: '<path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A1.6 1.6 0 0 0 5.9 21h12.2a1.6 1.6 0 0 0 1.4-2.5L14 9V3"/><path d="M7.5 15h9"/>',
 };
-const PNAME = { home: '오늘', auto: '자동매매', asset: '자산', lab: '검증' };
+const PNAME = { home: '시황', auto: '자동매매', asset: '자산', lab: '검증' };
 function setPage(p) {
   p = OLD[p] || p;
   if (!PAGES.includes(p)) p = 'home';
@@ -893,5 +1027,6 @@ async function start() {
   loadStatic(); loadShared();
   await lgPull(); if (ui.page === 'asset') renderPage();
   setInterval(loadShared, 5 * 60000);
+  liveLoop();
 }
 start();
