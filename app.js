@@ -1,4 +1,4 @@
-/* 트레이딩 데스크 v3 — 오늘(시장·뉴스·경제 공부) · 자동매매 · 자산(월 1회 점검) · 검증  (engine.js 의 DeskEngine 은 Claude 계좌 통계에만 사용) */
+/* 트레이딩 데스크 v3.2 — 시황 · 자동매매(코인|주식) · 자산(월 1회) · 검증(코인|주식). 정적 데이터는 data/, 기록은 비공개 tsb7-paper 에서 읽음. engine.js = Claude 계좌 통계 */
 'use strict';
 const E = window.DeskEngine;
 const LC = window.LightweightCharts;
@@ -1207,7 +1207,7 @@ function bind() {
 }
 async function loadStatic() {
   const get = (f) => fetch(f, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null);
-  const [b, l, n, r] = await Promise.all([get('bands.json'), get('research.json'), get('learn.json'), get('regime.json')]);
+  const [b, l, n, r] = await Promise.all([get('data/bands.json'), get('data/research.json'), get('data/learn.json'), get('data/regime.json')]);
   if (r) REG = r;
   if (b) BANDS = b;
   if (l) LAB = l;
