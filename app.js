@@ -1,4 +1,4 @@
-/* 트레이딩 데스크 v3.2 — 시황 · 자동매매(코인|주식) · 자산(월 1회) · 검증(코인|주식). 정적 데이터는 data/, 기록은 비공개 tsb7-paper 에서 읽음. engine.js = Claude 계좌 통계 */
+/* 함교 (Bridge) v3.3 — 옛 이름 '트레이딩 데스크'. 시황 · 자동매매(코인|주식) · 자산(월 1회) · 검증(코인|주식). 정적 데이터는 data/, 기록은 비공개 tsb7-paper 에서 읽음. engine.js = Claude 계좌 통계 */
 'use strict';
 const E = window.DeskEngine;
 const LC = window.LightweightCharts;
@@ -837,13 +837,15 @@ function bindMkt(el, key, redraw) {
   $$('[data-mkt]', el).forEach((b) => b.onclick = () => { if (cfg[key] === b.dataset.mkt) return; cfg[key] = b.dataset.mkt; saveCfg(); if (autoChart) { autoChart.remove(); autoChart = null; } redraw(); });
 }
 function stockAutoPlan() {
-  return `<div class="pg"><h2 class="pt">주식 <small>매매 봇 대신 적립 + 위험 관리</small></h2><p class="sub">주말 연구(약 1,700개 규칙·팩터) 결론: 매매로 지수를 이기는 규칙은 없음 → 검증 탭 '주식' 요약 참고</p>
+  return `<div class="pg"><h2 class="pt">주식 <small>매매 봇 대신 적립 + 자산배분</small></h2><p class="sub">주말 연구(규칙·팩터 약 1,700개) → 매매로 지수를 이기는 규칙은 없음. 원화 기준 자산배분 검증(12-06) → 아래 구성. 자세한 건 검증 탭 '주식'</p>
     <div class="tiles">
-      <div class="tile"><small>기본 · 적립</small><b style="font-size:16px">넓고 싼 지수 ETF</b><em>S&P500 · 전세계 · (IRP 는 TDF2060) — 폭락에 팔지 않는 게 수익의 대부분</em></div>
-      <div class="tile"><small>선택 · 낙폭 줄이기 (보류)</small><b style="font-size:16px">K8 변동성 맞춤</b><em>SPY·QQQ 에서 효과 큼 (낙폭 −35% → −20%) · 관찰용 알림 가상매매는 결정 대기</em></div>
-      <div class="tile"><small>대기</small><b style="font-size:16px">국장 종목 단위 팩터</b><em>KRX 로그인 잠금 해제 뒤 factor_fetch kr → 상장폐지 포함 검증</em></div>
-      <div class="tile"><small>매매는 여기서</small><b style="font-size:16px">코인 자동매매</b><em>TSB7 등 검증 통과 규칙 — 위 '코인' 탭</em></div>
-    </div></div>`;
+      <div class="tile"><small>중심 · 70~80%</small><b style="font-size:16px">S&P500 환노출 ETF</b><em>이름에 (H) 붙은 환헤지형은 피하기 — 위기 때 원/달러가 뛰어 낙폭을 반으로 줄여 줌 (달러 −51% → 원화 −22%)</em></div>
+      <div class="tile"><small>보험 · 10~20%</small><b style="font-size:16px">금현물 ETF</b><em>수익 기대 X · 낙폭과 회복 기간을 줄이는 몫 (회복 29 → 15개월)</em></div>
+      <div class="tile"><small>선택 · 0~15%</small><b style="font-size:16px">국고채 10년</b><em>S&P 와 상관 0.03 · 낙폭 −17% → −14% · 미국채보다 원화 투자자에게 나음</em></div>
+      <div class="tile"><small>코인 칸 · 10% 안쪽</small><b style="font-size:16px">TSB7 계좌</b><em>실전 이행을 정하면 · 수익을 1/4 로 깎아도 전체 낙폭은 줄었음</em></div>
+    </div>
+    <div class="concl" style="margin-top:12px"><b>담는 곳 · 규칙</b>연금저축(연 600만 · 세액공제 13.2~16.5%) → ISA → 일반 계좌 순서 · 리밸런싱 연 1회 · 1~3년 안에 쓸 돈(결혼·정착)은 주식 말고 예금·CMA·단기채 · 폭락에 팔지 않기</div>
+    <p class="note" style="margin-top:8px">대기: K8 변동성 맞춤(보류) 관찰 여부 · 국장 종목 팩터(KRX 잠금 해제 뒤)</p></div>`;
 }
 
 // ───────────────────────────── 자동매매: 요약 · 계좌 (묶음별) · 수익률 그래프 · TSB7 대기 · 규칙
@@ -1048,6 +1050,23 @@ function pageAsset(el) {
   const doneAt = left != null ? (() => { const d = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + left, 1)); return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월`; })() : null;
   const pct = loanStart > 0 ? paid / loanStart : 0;
   const legacy = (LG.tx || []).length;
+  // 계획 숫자 (비공개 기록에만): 마통 금리 · 매달 상환액 → 이자까지 넣은 끝나는 달
+  const plan = LG.plan || {}, rate = +plan.rate || 0, pay = +plan.pay || 0;
+  let pLeft = null, pInt = null;
+  if (loanNow > 0 && pay > 0) {
+    const r = rate / 1200;
+    if (!r) pLeft = Math.ceil(loanNow / pay);
+    else if (pay > loanNow * r) { pLeft = Math.ceil(-Math.log(1 - r * loanNow / pay) / Math.log(1 + r)); pInt = Math.max(0, pLeft * pay - loanNow); }
+  }
+  const mAt = (n) => { const d = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + n, 1)); return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월`; };
+  const stage = loanNow > 0 ? 0 : 1;
+  const ROAD = [
+    ['마통 갚기', loanNow > 0 ? (pLeft != null ? `매달 ${fman(pay)} → 약 ${pLeft}개월 뒤 (${mAt(pLeft)}) 끝${pInt != null ? ` · 남은 이자 약 ${fman(pInt)}` : ''}` : '오른쪽 위 \'계획 숫자\'에 금리·매달 상환액을 넣으면 끝나는 달을 계산해요') : '완료 🎉', '이자율만큼 확정 수익 — 어떤 투자보다 먼저'],
+    ['단기 칸 — 결혼·정착·비상금', '1~3년 안에 쓸 돈은 예금·CMA·단기채', '주식 코어도 최악 12개월 −10~−14% 라 이 돈을 넣는 자리가 아님'],
+    ['장기 칸 — 10년 넘게 묻어 둘 돈', '연금저축 월 50 (연 600 · 세액공제 13.2~16.5%) → ISA → 일반 계좌', 'S&P500 환노출 70~80 · 금현물 10~20 · 국고채10년 0~15 · 연 1회 리밸런싱'],
+    ['코인 칸', '실전 이행을 정하면 TSB7 계좌로, 장기 칸의 10% 안쪽', '검증 탭 \'주식\' 요약의 전체 포트폴리오 결과'],
+  ];
+  const dec = t0.getUTCMonth() === 11;
   el.innerHTML = `${!lastD || gap > 25 ? `<div class="nudge"><div><b>${lastD ? `잔액을 넣은 지 ${gap}일 지났어요` : '처음이에요 — 계좌 잔액을 한 번 넣어 주세요'}</b><div class="note" style="color:var(--fg2)">한 달에 한 번, 월급날 즈음 5분이면 충분해요.</div></div><button class="btn2 pri" id="balAll">잔액 한 번에 넣기</button></div>` : ''}
     <div class="nwhero">
       <div class="pg"><h2 class="pt">순자산</h2><p class="sub">모든 계좌 − 마통</p><div class="bigv num">${dates.length ? (nw < 0 ? '−' : '') + fkrw(Math.abs(nw)) + '원' : '–'}</div>
@@ -1057,9 +1076,13 @@ function pageAsset(el) {
         <div class="bigv num">${Math.round(pct * 100)}% <span style="font-size:17px;font-weight:600" class="mute">갚음</span></div>
         <div class="prog"><i style="width:${Math.max(2, pct * 100).toFixed(1)}%"></i></div>
         <div class="pr"><span>갚은 돈 <b class="num" style="color:var(--fg)">${fman(paid)}</b></span><span>남은 돈 <b class="num" style="color:var(--fg)">${fman(loanNow)}</b></span></div>
-        <p class="note" style="margin:10px 0 0">${loanNow <= 0 ? '다 갚았어요 🎉 이제 비상금 → 연금저축·ISA 순서로 넘어가요.' : left != null ? `최근 한 달 평균 ${fman(pace)}씩 줄었어요 → 이 속도면 약 <b>${left}개월</b> 뒤 (${doneAt}) 끝나요.` : '두 달 이상 잔액을 넣으면 끝나는 시점을 계산해 드려요.'}</p>`
+        <p class="note" style="margin:10px 0 0">${loanNow <= 0 ? '다 갚았어요 🎉 이제 비상금 → 연금저축·ISA 순서로 넘어가요.' : pLeft != null ? `계획 숫자(매달 ${fman(pay)}${rate ? ` · 금리 ${rate}%` : ''})대로면 약 <b>${pLeft}개월</b> 뒤 (${mAt(pLeft)}) 끝나요${left != null ? ` · 최근 속도로는 ${left}개월` : ''}.` : left != null ? `최근 한 달 평균 ${fman(pace)}씩 줄었어요 → 이 속도면 약 <b>${left}개월</b> 뒤 (${doneAt}) 끝나요.` : '두 달 이상 잔액을 넣으면 끝나는 시점을 계산해 드려요.'}</p>`
         : `<p class="sub">마통 잔액을 넣으면 얼마나 갚았는지 보여 드려요.</p>${loans.length ? '' : '<button class="btn2" id="addLoan">마통 계좌 추가</button>'}`}</div>
     </div>
+    ${dec ? `<div class="nudge" style="margin-bottom:14px"><div><b>연금저축 올해분은 12월 31일 입금까지</b><div class="note" style="color:var(--fg2)">연 600만 원 한도 · 세액공제 13.2~16.5% · 작년 원천징수영수증의 결정세액이 환급액보다 커야 다 돌려받아요 · 55세 전에 빼면 16.5% 를 도로 냄</div></div></div>` : ''}
+    <div class="pg"><div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:4px"><h2 class="pt" style="margin:0">돈 계획 <small>12-06 정함 · 검증 결과 바탕</small></h2><button class="btn2 sm" id="planNum">계획 숫자</button></div>
+      <ol class="road">${ROAD.map(([t, a, b], i) => `<li class="${i === stage ? 'now' : i < stage ? 'done' : ''}"><i>${i < stage ? '✓' : i + 1}</i><div><b>${esc(t)}</b><p>${esc(a)}</p><p class="mute">${esc(b)}</p></div></li>`).join('')}</ol>
+      <p class="note" style="margin:8px 0 0">하지 말 것: 뒤처졌다는 조급함으로 몰빵·레버리지 · 폭락에 팔기. 꾸준히 넣고 덜 건드리는 쪽이 이겨요.</p></div>
     <div class="pg"><h2 class="pt">순자산 흐름 <small>월말 기준</small></h2><div id="assetChart"></div><div class="legend"><span><i style="background:var(--accent)"></i>순자산</span>${loans.length ? '<span><i style="background:var(--dn)"></i>마통 남은 돈</span>' : ''}</div></div>
     <div class="pg"><div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:4px"><h2 class="pt" style="margin:0">계좌</h2><div class="row"><button class="btn2 sm" id="addAcct">+ 계좌</button>${lastD && gap <= 25 ? '<button class="btn2 sm pri" id="balAll2">잔액 한 번에 넣기</button>' : ''}</div></div>
       <p class="sub">누르면 이름·종류를 바꾸거나 날짜를 골라 잔액을 넣을 수 있어요</p>
@@ -1071,6 +1094,14 @@ function pageAsset(el) {
       <p>기록은 이 공개 사이트가 아니라 비공개 저장소 ${esc(cfg.repo)} 의 ${LG_BR} 브랜치에만 저장돼요.${legacy ? ` 예전에 넣은 가계부 기록 ${legacy}건도 그대로 남아 있어요 (설정 → 자산 기록 내려받기).` : ''}</p></div></details></div>`;
   $$('[data-bal]', el).forEach((b) => b.onclick = () => editBal(b.dataset.bal));
   $('#balAll') && ($('#balAll').onclick = balAll); $('#balAll2') && ($('#balAll2').onclick = balAll);
+  $('#planNum').onclick = async () => {
+    const r = await modal(`<b>계획 숫자</b><div class="note">비공개 저장소에만 저장돼요. 마통 끝나는 달을 이자까지 넣어 계산할 때 써요.</div>
+      <div class="lbl">마통 금리 (연 %)</div><div class="field"><input id="pR" inputmode="decimal" value="${rate || ''}" placeholder="예: 5.7"><span>%</span></div>
+      <div class="lbl">매달 갚는 금액</div><div class="field"><input id="pP" inputmode="numeric" value="${pay ? Math.round(pay).toLocaleString('ko-KR') : ''}"><span>원</span></div>`,
+      [{ label: '취소', ret: null }, { label: '저장', cls: 'pri', value: (root) => ({ rate: +$('#pR', root).value.replace(/[^\d.]/g, '') || 0, pay: +$('#pP', root).value.replace(/[^\d]/g, '') || 0 }) }],
+      (root) => { const i = $('#pP', root); i.oninput = () => { const v = i.value.replace(/[^\d]/g, ''); i.value = v ? (+v).toLocaleString('ko-KR') : ''; }; });
+    if (!r) return; LG.plan = { ...(LG.plan || {}), ...r }; lgSave('자산: 계획 숫자'); renderPage();
+  };
   $('#addAcct').onclick = () => { const a = { id: uid(), name: '새 계좌', kind: 'saving', hist: [] }; LG.accts.push(a); lgSave('자산: 계좌'); editBal(a.id); };
   $('#addLoan') && ($('#addLoan').onclick = () => { const a = { id: uid(), name: '마이너스통장', kind: 'loan', hist: [] }; LG.accts.push(a); lgSave('자산: 계좌'); editBal(a.id); });
   if (LC && dates.length) {
@@ -1098,12 +1129,14 @@ function stockJourney() {
     ['12-05', '심층 검증 (lab3) → 마지막 점검 (설정 162개)', 'K8 변동성 맞춤(목표 = 자기 3년 변동성) 채택 → 마지막 점검에서 보류: 낙폭 줄이기는 162개 설정 모두 확실 (지수 −51% → −32%), 수익 개선은 설정·시장 따라 갈림. 국장 변동성 돌파의 높은 성적은 얇은 ETF 데이터 착시로 확인.'],
     ['12-06', '규칙 무에서 찾기 (TSB7 찾던 방식, 1,632 규칙 × 6 묶음)', '해마다 작년까지 기록으로 고른 규칙 → 6묶음 중 2곳만 무작위보다 나음 → 찾기가 통하지 않음. 그럴듯했던 두 단서는 우연히 걸린 설정(이웃 3%)과 생존 편향(대형주 목록)이었음.'],
     ['12-06', '팩터 투자 (미장: Ken French 1963~ + 실제 팩터 ETF 28개)', '1963~2006 은 가치·모멘텀·수익성이 시장보다 연 2~7%p 높았지만 2007년 뒤엔 대부분 뒤처짐. 실제 ETF 는 2015년 뒤 4/28 만 SPY 초과 (그것도 성장·기술주). 국장 종목 단위 팩터는 KRX 로그인 잠금으로 대기.'],
+    ['12-06', '자산배분 (원화 기준, 2006~ · 10개 조합)', '원화 투자자에겐 달러가 이미 보험 (S&P 낙폭 달러 −51% → 원화 −22%) → 채권을 섞으면 수익만 1.3~2.8%p 깎임. 금 10~20% 는 수익을 거의 안 깎고 회복 기간을 29 → 15개월로. 국장·미장 반반 · 현금 30% 상시는 S&P 단독보다 못함.'],
+    ['12-06', '국내 ETF 상품판 + 코인 칸 (전체 포트폴리오)', '국내 S&P ETF 는 원 지수보다 연 0.4~0.6%p 낮음 · 국고채 10년은 S&P 와 상관 0.03 (미국채보다 좋은 완충재). TSB7 계좌(봇 엔진 그대로 2017~) 10% 를 섞으면 낙폭 −16.6% → −14.0% · 수익을 1/4 로 깎아도 낙폭은 줄어듦 (대부분 현금 · 하락장 쉼).'],
   ];
-  return `<section class="pg" style="margin-bottom:14px"><h2 class="pt">주식 연구 요약 <small>2026-12-05 ~ 06 · 시도한 규칙 약 1,700개</small></h2>
+  return `<section class="pg" style="margin-bottom:14px"><h2 class="pt">주식 연구 요약 <small>2026-12-05 ~ 06 · 규칙 약 1,700개 + 자산배분</small></h2>
     <ol class="journey">${J.map(([d, t, b]) => `<li><time class="num">${d}</time><div><b>${esc(t)}</b><p>${esc(b)}</p></div></li>`).join('')}</ol>
     <div class="concl"><b>결론</b>주식(대형·유동 종목)에서 공개 데이터로 만든 매매 규칙·팩터로 지수를 꾸준히 이기는 방법은 찾지 못했어요. 전문 펀드의 대부분도 15년 기준 S&P500 에 집니다.
-      → <b style="display:inline">주식 = 넓고 싼 지수 ETF 를 꾸준히 적립하고 폭락에 팔지 않기</b> (필요하면 K8 같은 변동성 맞춤으로 낙폭만 줄이기) · <b style="display:inline">코인 = 검증된 규칙(TSB7 등)으로 매매</b> · 한탕은 정해 둔 소액만.</div>
-    <p class="note" style="margin-top:8px">남은 문: 국장 종목 단위 팩터 (KRX 잠금 해제 뒤) · 가격이 아닌 데이터 (외국인·기관 수급, 실적 발표) · K8 관찰용 가상매매 여부</p></section>`;
+      → <b style="display:inline">주식 = S&P500 환노출 70~80 · 금현물 10~20 · (국고채 10년 0~15) 를 연금저축·ISA 로 적립, 연 1회 리밸런싱, 폭락에 팔지 않기</b> · <b style="display:inline">코인 = 검증된 규칙(TSB7 등)으로 매매</b> · 한탕은 정해 둔 소액만.</div>
+    <p class="note" style="margin-top:8px">남은 문: 국장 종목 단위 팩터 (KRX 잠금 해제 뒤) · 가격이 아닌 데이터 (외국인·기관 수급, 실적 발표) · K8 관찰용 가상매매 여부 · 일 기준 낙폭·세금 반영</p></section>`;
 }
 function pageLab(el) {
   if (!LAB) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }

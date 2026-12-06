@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101214" media="(prefers-color-scheme: dark)">
-<title>데스크</title>
+<title>함교</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -281,6 +281,10 @@ h3.mg{font-size:13px;color:var(--mute);font-weight:600;margin:16px 0 8px}
 .arow .v{text-align:right;font-weight:700;font-size:15.5px}
 .arow .v small{font-weight:500}
 #assetChart{height:260px;margin-top:8px}
+.road{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}.road li{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--bg2,var(--panel));border:1px solid var(--line)}
+.road li>i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12.5px;font-weight:700;background:var(--line);color:var(--fg2)}
+.road li.now{border-color:var(--accent);background:var(--accbg)}.road li.now>i{background:var(--accent);color:#fff}.road li.done>i{background:var(--up);color:#fff}
+.road b{font-size:15px}.road p{margin:3px 0 0;font-size:13px;line-height:1.5}
 .nudge{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--accbg);border-radius:14px;padding:14px 16px;flex-wrap:wrap}
 .nudge b{font-size:15.5px}
 .balf{display:flex;flex-direction:column;gap:10px}
@@ -346,7 +350,7 @@ tr.tick-up td{background:var(--upbg)}tr.tick-dn td{background:var(--dnbg)}
 <body>
 <div class="app">
   <header class="top" id="topBar">
-    <div class="brand"><i></i>데스크</div>
+    <div class="brand" title="Bridge — 배에서 모든 계기를 한눈에 보고 판단하는 곳"><i></i>함교</div>
     <nav class="tabs" id="tabs" aria-label="페이지"></nav>
     <div class="grow"></div>
     <div class="sync" id="syncStat"><span class="dot"></span><span>준비 중</span></div>
@@ -365,7 +369,7 @@ tr.tick-up td{background:var(--upbg)}tr.tick-dn td{background:var(--dnbg)}
 <div class="toast" id="toast"></div>
 <div id="modalRoot"></div>
 <script src="vendor/lightweight-charts-5.1.0.js"></script><!-- 외부 CDN 대신 이 저장소에 둔 사본 -->
-<script src="engine.js?v=202612061015"></script><!-- Claude 계좌 통계 계산에만 사용 -->
-<script src="app.js?v=202612061015"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
+<script src="engine.js?v=202612061100"></script><!-- Claude 계좌 통계 계산에만 사용 -->
+<script src="app.js?v=202612061100"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
 </body>
 </html>
