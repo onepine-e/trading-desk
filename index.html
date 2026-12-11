@@ -285,6 +285,11 @@ h3.mg{font-size:13px;color:var(--mute);font-weight:600;margin:16px 0 8px}
 .road li>i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12.5px;font-weight:700;background:var(--line);color:var(--fg2)}
 .road li.now{border-color:var(--accent);background:var(--accbg)}.road li.now>i{background:var(--accent);color:#fff}.road li.done>i{background:var(--up);color:#fff}
 .road b{font-size:15px}.road p{margin:3px 0 0;font-size:13px;line-height:1.5}
+.home1{display:grid;gap:16px;max-width:1080px;margin:0 auto}.home1>.pg{margin:0}
+.tabseg{flex-wrap:wrap}.modeseg{margin-left:8px}.h3s{font-size:15px;margin:0 0 8px}
+.tdmore{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}.tdmore summary{cursor:pointer;font-size:12.5px;color:var(--fg2);font-weight:600}.nosig{margin:8px 0 0;font-size:11.5px}
+.l3{display:grid;gap:0;padding:6px 18px}.l3d{border-top:1px solid var(--line);padding:10px 0}.l3d:first-child{border-top:0}.l3d>summary{cursor:pointer;font-weight:700;font-size:15px;list-style:none;display:flex;align-items:center;gap:6px}
+.l3d>summary::before{content:'▸';color:var(--mute);transition:transform .15s}.l3d[open]>summary::before{transform:rotate(90deg)}.l3d>summary small{font-weight:500;color:var(--mute);font-size:12px}.l3b{margin-top:10px}
 .todaybox{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0;background:var(--panel)}.todaybox.off{border-color:color-mix(in srgb,var(--dn) 45%,var(--line))}.todaybox.on{border-color:color-mix(in srgb,var(--up) 45%,var(--line))}
 .todaybox .tdh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.todaybox .tdh b{font-size:16px}.todaybox .verdict{font-size:13px;font-weight:700}
 .tdr{display:grid;grid-template-columns:22px 78px 1fr;gap:8px;align-items:baseline;padding:6px 0;border-top:1px dashed var(--line);font-size:13.5px}.tdr:first-of-type{border-top:0}
@@ -387,7 +392,7 @@ tr.tick-up td{background:var(--upbg)}tr.tick-dn td{background:var(--dnbg)}
 <div class="toast" id="toast"></div>
 <div id="modalRoot"></div>
 <script src="vendor/lightweight-charts-5.1.0.js"></script><!-- 외부 CDN 대신 이 저장소에 둔 사본 -->
-<script src="engine.js?v=202612111900"></script><!-- Claude 계좌 통계 계산에만 사용 -->
-<script src="app.js?v=202612111900"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
+<script src="engine.js?v=202612111930"></script><!-- Claude 계좌 통계 계산에만 사용 -->
+<script src="app.js?v=202612111930"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
 </body>
 </html>

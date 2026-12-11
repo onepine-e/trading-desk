@@ -481,13 +481,43 @@ function todayBox() {
   const mv = bigMoves(), lv = watchLevels();
   const mvTxt = mv.map(({ it, v, z, isR }) => `<span><b>${esc(it.name)}</b> <em class="num ${cls(v)}">${isR ? (v > 0 ? '+' : '') + Math.round(v * 100) + 'bp' : fpct(v, 1)}</em> <em class="mute">평소의 ${Math.abs(z).toFixed(1)}배</em></span>`);
   const row = (ic, lab, body, empty) => `<div class="tdr"><span class="ic">${ic}</span><small>${lab}</small><div>${body.length ? body.join('') : `<span class="mute">${empty}</span>`}</div></div>`;
+  const pl = planLine();
   return `<div class="todaybox ${R?.c || ''}">
-    <div class="tdh"><b>오늘 한눈에</b>${R ? `<span class="verdict">${R.face} ${R.head}</span>` : ''}</div>
+    <div class="tdh"><b>오늘 한눈에</b>${R ? `<span class="verdict">${R.face} ${R.head} <em class="mute">선호 ${R.on} · 회피 ${R.off}</em></span>` : ''}</div>
+    ${pl ? row('🎯', '내 계획', pl, '') : ''}
     ${R ? row('🧭', '오늘 할 일', [`<span><b>${act}</b></span>`], '') : ''}
     ${row('📅', '오늘 밤까지', evTxt.length && !ev.length && !er.length ? ['<span>큰 발표 없음 — 조용한 날</span>', ...evTxt] : evTxt, '큰 발표 없음 — 조용한 날')}
     ${row('📈', '크게 움직임', mvTxt, '평소 범위 안 — 특별히 튄 것 없음')}
     ${row('👀', '눈여겨볼 것', lv.map((x) => `<span>${esc(x.t)}</span>`), '경고 수준인 지표 없음')}
+    ${R ? `<details class="tdmore"><summary>국면 판단 7개 축 보기</summary>${regimeAxes(R)}</details>` : ''}
+    <p class="note nosig">공부·위험 점검용이에요. 매매 타이밍 신호가 아니에요 — 이런 신호로 지수를 이긴 규칙은 검증에서 나오지 않았어요 (검증 탭 '주식').</p>
   </div>`;
+}
+function regimeAxes(R) {
+  const day = [['spx', 'S&P'], ['ndx', '나스닥'], ['kospi', '코스피'], ['btc', 'BTC']].map(([kk, n]) => { const it = M(kk), s = it && mstat(it); return s ? `<span>${n} <em class="num ${cls(s.d1)}">${fpct(s.d1, 1)}</em></span>` : ''; }).join('');
+  return `<p class="note" style="margin:6px 0">하루 등락이 아니라 추세·변동성·신용·금리·달러 '수준'으로 본 국면 · <i class="sdot g"></i> 선호 <i class="sdot b"></i> 회피 <i class="sdot"></i> 중립 · 항목에 마우스를 올리면 기준</p>
+    <div class="rg">${R.C.map((x) => `<div class="rgi ${x.st}" title="${esc(x.w)}"><i></i><span>${x.n}</span><em class="num">${x.v}</em></div>`).join('')}</div>
+    <div class="sig" style="margin-top:8px">${day}<span class="mute" style="background:none">최근 거래일</span></div>`;
+}
+function planLine() {        // 자산 탭 기록(비공개)에서: 마통 진행률 · 남은 개월 · 다음 할 일 — 금액은 첫 화면에 안 띄움
+  if (!LG?.accts) return null;
+  const today = kday(), loans = LG.accts.filter((a) => a.kind === 'loan');
+  const out = [];
+  if (loans.length) {
+    const at = (d) => loans.reduce((x, a) => x + acctBal(a, d).v, 0), dates = [...new Set(LG.accts.flatMap((a) => (a.hist || []).map((h) => h.d)))].sort();
+    const now_ = at(today), start = Math.max(now_, ...dates.map(at));
+    if (now_ > 0 && start > 0) {
+      const pay = +LG.plan?.pay || 0, r = (+LG.plan?.rate || 0) / 1200;
+      let left = null; if (pay > 0) left = !r ? Math.ceil(now_ / pay) : pay > now_ * r ? Math.ceil(-Math.log(1 - r * now_ / pay) / Math.log(1 + r)) : null;
+      const t0 = new Date(Date.parse(today)), dn = left != null ? new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + left, 1)) : null;
+      out.push(`<span>마통 <b class="num">${Math.round((1 - now_ / start) * 100)}%</b> 갚음${left != null ? ` · 약 <b class="num">${left}개월</b> 남음 (${dn.getUTCFullYear()}년 ${dn.getUTCMonth() + 1}월)` : ' · <a href="#asset">계획 숫자 넣기</a>'}</span>`);
+    } else if (start > 0) out.push('<span><b>마통 다 갚음 🎉</b> → 장기 칸 적립 시작</span>');
+    const last = dates[dates.length - 1], gap = last ? Math.round((Date.parse(today) - Date.parse(last)) / 864e5) : null;
+    if (gap != null && gap > 35) out.push(`<span class="mute">월말 잔액 입력 ${gap}일 지남 — <a href="#asset">자산 탭</a></span>`);
+  }
+  const m = new Date(now() + KSTS * 1000);
+  if (m.getUTCMonth() === 11) out.push(`<span>12/31까지 연금저축 올해분 결정 <em class="mute">(D-${31 - m.getUTCDate()})</em></span>`);
+  return out.length ? out : null;
 }
 
 
@@ -687,7 +717,7 @@ function refreshLive(moved) {      // 화면 전체를 다시 그리지 않고 �
   $$('.kc[data-mk]', el).forEach((n) => swap(n, keyCard(n.dataset.mk)));
   $$('tr[data-mk]', el).forEach((n) => { const it = M(n.dataset.mk); if (it) swap(n, stockRow(it)); });
   $$('.mcard[data-mk]', el).forEach((n) => { const it = M(n.dataset.mk); if (it) swap(n, macroCard(it, days)); });
-  const mb = $('.mood', el); if (mb) { const h = moodBox(); if (h) { const t = document.createElement('template'); t.innerHTML = h.trim(); mb.replaceWith(t.content.firstElementChild); } }
+  const mb = $('.todaybox', el); if (mb) { const open = $('.tdmore', mb)?.open; const h = todayBox(); if (h) { const t = document.createElement('template'); t.innerHTML = h.trim(); const nn = t.content.firstElementChild; if (open) $('.tdmore', nn).open = true; mb.replaceWith(nn); } }
   const ls = $('#liveStat'); if (ls) ls.innerHTML = liveTxt(Math.max(MACRO?.t || 0, NEWS?.t || 0));
 }
 function stockBox() {
@@ -861,10 +891,11 @@ function calBox() {
     return `<li class="${past ? 'past' : ''} ${e.imp === 'High' ? 'hi' : ''}"><time class="num">${hm}</time><span class="cur">${esc(e.cur)}</span><div><b>${e.imp === 'High' ? '★ ' : ''}${esc(evKo(e.title))}</b>
       <small>${e.act ? `실제 <b class="num">${esc(e.act)}</b> · ` : ''}예상 <span class="num">${esc(e.fc || '–')}</span> · 이전 <span class="num">${esc(e.prev || '–')}</span>${sur ? ` · <em class="${cls(sur)}">예상보다 ${sur > 0 ? '+' : ''}${+sur.toFixed(3)}</em>` : sur === 0 ? ' · <em>예상과 같음</em>' : ''}</small></div></li>`;
   };
-  const days = Object.keys(byDay).sort();
+  const allDays = Object.keys(byDay).sort(), days = ui.calPast ? allDays : allDays.filter((d) => d >= today), nPast = allDays.length - days.length;
   const econ = days.map((d) => `<div class="cday${d === today ? ' today' : ''}"><h4>${day(d)}${d === today ? ' <span class="tag sm">오늘</span>' : ''}</h4><ul>${byDay[d].map(row).join('')}</ul></div>`).join('');
   const earn = (C.earn || []).length ? `<div class="cday"><h4>미국 대형주 실적 <small class="mute">미국 날짜 · 장 전 = 한국 밤 22:30 전 · 장 후 = 한국 새벽</small></h4><ul>${C.earn.map((x) => `<li><time class="num">${x.day.slice(5).replace('-', '/')}</time><span class="cur">${esc(x.when)}</span><div><b>${esc(x.sym)}</b> <span class="mute">${esc(x.name)}</span><small>시가총액 ${(x.cap * 10).toLocaleString()}억 달러 · EPS 예상 ${esc(x.eps || '–')}</small></div></li>`).join('')}</ul></div>` : '';
-  return `<div class="cal">${econ}${earn}</div><p class="note" style="margin-top:6px">한국 시간 · ★ = 시장을 크게 움직이는 발표 · 실제값은 발표 뒤 다음 갱신 때 채워져요 · 출처 ForexFactory·나스닥${C.errors && Object.keys(C.errors).length ? ` · 못 받음: ${esc(Object.keys(C.errors).join(', '))}` : ''}</p>`;
+  const tog = (ui.calPast || nPast) ? `<button class="btn2 sm" data-calpast style="margin-bottom:8px">${ui.calPast ? '지난 발표 숨기기' : `지난 발표 보기 (${nPast}일)`}</button>` : '';
+  return `${tog}<div class="cal">${econ || '<div class="empty">이번 주 남은 중요 발표가 없어요.</div>'}${earn}</div><p class="note" style="margin-top:6px">한국 시간 · ★ = 시장을 크게 움직이는 발표 · 실제값은 발표 뒤 다음 갱신 때 채워져요 · 출처 ForexFactory·나스닥${C.errors && Object.keys(C.errors).length ? ` · 못 받음: ${esc(Object.keys(C.errors).join(', '))}` : ''}</p>`;
 }
 function ratesBox() {
   const v = (k) => { const it = M(k); return it?.pts?.length ? it.pts[it.pts.length - 1][1] : null; };
@@ -925,7 +956,7 @@ function valBox() {
       ${B.map((b, i) => `<tr class="${i === cur ? 'now' : ''}"><td>${i === cur ? '▶ ' : ''}${b.lo} ~ ${b.hi}</td><td class="num ${cls(b.med)}">${fpct(b.med, 1)}</td><td class="num ${cls(b.p10)}">${fpct(b.p10, 1)}</td><td class="num mute">${b.n}</td></tr>`).join('')}
       ${nr.n ? `<tr class="now"><td>지금과 비슷 (${nr.lo}~${nr.hi})</td><td class="num ${cls(nr.med)}">${fpct(nr.med, 1)}</td><td class="num ${cls(nr.worst)}">최악 ${fpct(nr.worst, 1)}</td><td class="num mute">${nr.n}</td></tr>` : ''}
       </tbody></table>
-      <div class="note">${nr.n ? `지금과 비슷한 CAPE 는 ${esc(nr.years[0])}~${esc(nr.years[nr.years.length - 1])}년 한 시기뿐이라 표본이 작아요 (2017년 이후 고평가 구간은 아직 10년이 안 지남). ` : ''}밸류에이션은 1~2년 타이밍에는 거의 쓸모없고, 10년 기대수익과 관련이 있어요. 높다고 팔 신호가 아니라 '앞으로의 기대치를 낮춰 잡을 근거'로 써요.</div></div>
+      <div class="note">${nr.n ? `지금과 비슷한 CAPE 는 ${esc(nr.years[0])}~${esc(nr.years[nr.years.length - 1])}년 한 시기뿐이라 표본이 작아요 (2017년 이후 고평가 구간은 아직 10년이 안 지남). ` : ''}밸류에이션은 1~2년 타이밍에는 거의 쓸모없고, 10년 기대수익과 관련이 있어요. 높다고 팔 신호가 아니라 '앞으로의 기대치를 낮춰 잡을 근거'로 써요. <b>매매 타이밍 신호 아님.</b></div></div>
     <p class="note">자료: 실러 CAPE (datahub s-and-p-500, 월별) · 하루 한 번 갱신</p></div>`;
 }
 
@@ -936,32 +967,32 @@ async function pageHome(el) {
   const list = BRIEFS.filter((x) => x.kind !== 'review').sort((a, b) => b.t - a.t);
   if (!ui.brief || !list.some((x) => x.id === ui.brief)) ui.brief = list[0]?.id || '';
   const upd = Math.max(MACRO?.t || 0, NEWS?.t || 0);
-  el.innerHTML = `<div class="home">
-    <div class="hcol">
-      <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span></div>
-        ${todayBox()}${moodBox()}${latestBrief()}</section>
-      <section class="pg" style="--o:2"><h2 class="pt">핵심 지표 <small>누르면 설명과 큰 차트</small></h2><p class="sub">오늘 변화 · 최근 1개월 그래프 · 지금 수준</p><div class="keys">${KEYS.map(keyCard).join('')}</div></section>
-      <section class="pg" style="--o:3"><h2 class="pt">금리 기대 <small>시장이 반영한 연준 경로</small></h2><p class="sub">기준금리 · 3개월 · 2년 · 10년 국채 금리로 본 근사치</p>${ratesBox()}</section>
-      <section class="pg" id="secSec" style="--o:4"><h2 class="pt">섹터 지도 · 시장 폭 <small>누가 끌고 누가 빠지나</small></h2>${sectorBox()}</section>
-      <section class="pg" style="--o:5"><h2 class="pt">밸류에이션 <small>지금 비싼가 — 장기 기대수익의 바탕</small></h2>${valBox()}</section>
-      <section class="pg" style="--o:5"><h2 class="pt">주요 종목 <small>미국 빅테크 · 반도체 · 한국 대표주</small></h2><p class="sub">오늘 등락 · 1개월 변화</p>${stockBox()}</section>
-      <section class="pg" style="--o:8"><h2 class="pt">세계 시장 전체</h2><p class="sub">미국 주식 · 금리·달러 · 원자재 · 아시아 · 코인</p>${macroBlock()}</section>
-    </div>
-    <div class="hcol">
-      <section class="pg" style="--o:2"><h2 class="pt">이번 주 일정 <small>경제 지표 발표 · 대형주 실적</small></h2>${calBox()}</section>
-      <section class="pg" style="--o:3"><h2 class="pt">여러 언론이 함께 다룬 뉴스 <small>지난 24시간</small></h2><p class="sub">오늘 시장이 무엇에 반응했는지</p><div class="hot">${hotBox()}</div></section>
-      <section class="pg news" style="--o:4"><h2 class="pt">뉴스 <small>${NEWS?.t ? ago(NEWS.t) + ' 받음 · 2시간마다' : ''}</small></h2>${newsBox()}</section>
-      <section class="pg learn" style="--o:6"><h2 class="pt">경제 공부 <small>하루 한 개념</small></h2>${learnBox()}</section>
-      <section class="pg" style="--o:7"><h2 class="pt">코인 시장</h2>${coinTiles()}</section>
-    </div>
+  const pro = cfg.homeMode === 'pro', tab = ui.homeTab || 'keys';
+  const TABS = [['keys', '핵심 지표', () => `<p class="sub">누르면 설명과 큰 차트 · 오늘 변화 · 최근 1개월 · 지금 수준</p><div class="keys">${KEYS.map(keyCard).join('')}</div>`],
+    ['cal', '일정', () => calBox()], ['rates', '금리 기대', () => `<p class="sub">기준금리 · 3개월 · 2년 · 10년 국채 금리로 본 근사치</p>${ratesBox()}`],
+    ['sec', '섹터·시장 폭', () => sectorBox()], ['val', '밸류에이션', () => valBox()], ['hot', '뉴스', () => `<h3 class="h3s">여러 언론이 함께 다룬 뉴스 <small class="mute">지난 24시간</small></h3><div class="hot">${hotBox()}</div><div class="news" style="margin-top:12px">${newsBox()}</div>`]];
+  const L3 = [['주요 종목 <small>미국 빅테크 · 반도체 · 한국 대표주</small>', () => stockBox()], ['세계 시장 전체 <small>지표 36개</small>', () => macroBlock()],
+    ['경제 공부 <small>하루 한 개념</small>', () => `<div class="learn">${learnBox()}</div>`], ['코인 시장', () => coinTiles()]];
+  el.innerHTML = `<div class="home1">
+    <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span><span class="seg sm modeseg" title="간편: 핵심만 · 프로: 모든 카드 펼침"><button data-hm="simple" class="${pro ? '' : 'on'}">간편</button><button data-hm="pro" class="${pro ? 'on' : ''}">프로</button></span></div>
+      ${todayBox()}${latestBrief()}</section>
+    ${pro ? TABS.map(([k, t, f]) => `<section class="pg" id="sec-${k}"><h2 class="pt">${t}</h2>${f()}</section>`).join('')
+      : `<section class="pg" id="deep"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 class="pt" style="margin:0">시장 깊이 <small>필요할 때 하나씩</small></h2><div class="seg sm tabseg">${TABS.map(([k, t]) => `<button data-ht="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div></div><div id="deepBody" style="margin-top:12px">${TABS.find((x) => x[0] === tab)[2]()}</div></section>`}
+    <section class="pg l3">${L3.map(([t, f], i) => `<details class="l3d"${pro ? ' open' : ''}><summary>${t}</summary><div class="l3b">${pro ? f() : ''}</div></details>`).join('')}</section>
   </div>
   <section class="pg" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${list.slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}<div id="barch" class="barch"><button class="btn2 sm" id="barchBtn">지난 달 요약 보기 (30일 지난 브리핑)</button></div></div><div id="bview" style="min-width:0;max-width:820px"></div></div></section>`;
-  $$('[data-mk]', el).forEach((b) => b.onclick = (e) => { e.preventDefault(); macroBig(b.dataset.mk); });
-  $$('[data-mr]', el).forEach((b) => b.onclick = () => { cfg.macroRange = +b.dataset.mr; saveCfg(); pageHome(el); });
-  bindNews($('.news', el));
-  const bindSec = () => $$('[data-sech]', el).forEach((b) => b.onclick = () => { ui.secH = b.dataset.sech; const box = $('#secSec', el); box.innerHTML = '<h2 class="pt">섹터 지도 · 시장 폭 <small>누가 끌고 누가 빠지나</small></h2>' + sectorBox(); bindSec(); });
-  bindSec();
-  bindLearn($('.learn', el));
+  const bindDeep = (root) => {
+    $$('[data-mk]', root).forEach((b) => b.onclick = (e) => { e.preventDefault(); macroBig(b.dataset.mk); });
+    $$('[data-mr]', root).forEach((b) => b.onclick = () => { cfg.macroRange = +b.dataset.mr; saveCfg(); pageHome(el); });
+    $$('.news', root).forEach((n) => bindNews(n));
+    $$('.learn', root).forEach((n) => bindLearn(n));
+    $$('[data-sech]', root).forEach((b) => b.onclick = () => { ui.secH = b.dataset.sech; const box = b.closest('#deepBody, #sec-sec'); const keepH = box.id === 'sec-sec' ? '<h2 class="pt">섹터·시장 폭</h2>' : ''; box.innerHTML = keepH + sectorBox(); bindDeep(box); });
+    $$('[data-calpast]', root).forEach((b) => b.onclick = () => { ui.calPast = !ui.calPast; const box = b.closest('#deepBody, #sec-cal'); box.innerHTML = (box.id === 'sec-cal' ? '<h2 class="pt">일정</h2>' : '') + calBox(); bindDeep(box); });
+  };
+  bindDeep(el);
+  $$('[data-hm]', el).forEach((b) => b.onclick = () => { cfg.homeMode = b.dataset.hm; saveCfg(); pageHome(el); });
+  $$('[data-ht]', el).forEach((b) => b.onclick = () => { ui.homeTab = b.dataset.ht; $$('[data-ht]', el).forEach((x) => x.classList.toggle('on', x === b)); const box = $('#deepBody', el); box.innerHTML = TABS.find((x) => x[0] === ui.homeTab)[2](); bindDeep(box); });
+  $$('.l3d', el).forEach((dd, i) => dd.addEventListener('toggle', () => { const body = $('.l3b', dd); if (dd.open && !body.innerHTML) { body.innerHTML = L3[i][1](); bindDeep(body); } }));
   $$('[data-goto-brief]', el).forEach((b) => b.onclick = () => { ui.brief = b.dataset.gotoBrief; showBrief(); $('#briefSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $$('#blist [data-b]').forEach((b) => b.onclick = () => { ui.brief = b.dataset.b; $$('#blist [data-b]').forEach((x) => x.classList.toggle('on', x === b)); showBrief(); });
   showBrief();
@@ -1422,7 +1453,7 @@ async function start() {
   setSync(ghOn() ? 'wait' : '', ghOn() ? '읽는 중' : '⚙ 에서 GitHub 연결');
   if (!ghOn()) setTimeout(() => toast('오른쪽 위 ⚙ 설정에서 GitHub 를 연결하면 시장 지표·뉴스·봇 기록이 보여요', 7000), 1200);
   loadStatic(); loadShared();
-  await lgPull(); if (ui.page === 'asset') renderPage();
+  await lgPull(); if (ui.page === 'asset' || ui.page === 'home') renderPage();
   setInterval(loadShared, 5 * 60000);
   liveLoop();
 }
