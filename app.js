@@ -710,7 +710,8 @@ function coinTiles() {
   if (f) T.push(`<div class="tile"><small>BTC 50일선</small><b class="${f.on ? 'up' : 'dn'}">${f.on ? '위 (켜짐)' : '아래 (꺼짐)'}</b><em>50일선 대비 ${pc1(f.gap)}</em></div>`);
   if (x.global) T.push(`<div class="tile"><small>BTC 점유율</small><b class="num">${(x.global.btcDom * 100).toFixed(1)}%</b><em>전체 ${usdShort(x.global.mcap)}</em></div>`);
   if (x.kimp && b.usd && x.kimp.coins.BTC) { const kp = x.kimp.coins.BTC / (b.usd * x.kimp.fx) - 1; T.push(`<div class="tile"><small>김치 프리미엄</small><b class="num">${pc1(kp)}</b><em>테더 ${Math.round(x.kimp.usdt).toLocaleString('ko-KR')}원</em></div>`); }
-  return `<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">${T.join('')}</div><p class="note" style="margin:8px 0 0">${ftime(MKT.t)} 기준 · 4시간마다</p>`;
+  return `<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">${T.join('')}</div><p class="note" style="margin:8px 0 0">${ftime(MKT.t)} 기준 · 4시간마다</p>
+    <details class="sec in coinmore"><summary>코인 자세히 — 메이저 · 등락 상위 · 코인 섹터 · 펀딩</summary>${numTables()}</details>`;
 }
 function numTables() {
   if (!MKT) return '<div class="empty">숫자 시황이 아직 없어요.</div>';
@@ -778,7 +779,6 @@ function docHtml(e, txt) {
 const fday = (t) => t ? ftime(t).slice(0, 5) : '';
 const fhm = (t) => t ? ftime(t).slice(6) : '';
 function listItem(e, on) {
-  if (e.id === 'num') return `<button data-b="num" class="${on ? 'on' : ''}"><div class="when"><span class="tag acc kind">${MKT ? fday(MKT.t) + ' ' : ''}코인 숫자</span><span class="hm">${MKT ? fhm(MKT.t) : ''}</span></div><div class="hl">메이저·등락·섹터·펀딩</div></button>`;
   const S = e.summary || {};
   return `<button data-b="${esc(e.id)}" class="${on ? 'on' : ''}"><div class="when"><span class="tag kind k-${esc(e.kind || '')}">${fday(e.t)} ${KIND[e.kind] || '글'}</span><span class="hm">${fhm(e.t)}</span>${S.mood ? `<span class="tag sm ${moodCls(S.mood)}">${esc(S.mood)}</span>` : ''}</div><div class="hl">${esc(S.headline || e.title || '')}</div></button>`;
 }
@@ -877,7 +877,7 @@ async function pageHome(el) {
   if (!MACRO && !NEWS && !SHARED.live) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }
   const d = new Date(now() + KSTS * 1000), wd = '일월화수목금토'[d.getUTCDay()];
   const list = BRIEFS.filter((x) => x.kind !== 'review').sort((a, b) => b.t - a.t);
-  if (!ui.brief || (ui.brief !== 'num' && !list.some((x) => x.id === ui.brief))) ui.brief = list[0]?.id || 'num';
+  if (!ui.brief || !list.some((x) => x.id === ui.brief)) ui.brief = list[0]?.id || '';
   const upd = Math.max(MACRO?.t || 0, NEWS?.t || 0);
   el.innerHTML = `<div class="home">
     <div class="hcol">
@@ -898,7 +898,7 @@ async function pageHome(el) {
       <section class="pg" style="--o:7"><h2 class="pt">코인 시장</h2>${coinTiles()}</section>
     </div>
   </div>
-  <section class="pg" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${[{ id: 'num' }].concat(list).slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}<div id="barch" class="barch"><button class="btn2 sm" id="barchBtn">지난 달 요약 보기 (30일 지난 브리핑)</button></div></div><div id="bview" style="min-width:0;max-width:820px"></div></div></section>`;
+  <section class="pg" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${list.slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}<div id="barch" class="barch"><button class="btn2 sm" id="barchBtn">지난 달 요약 보기 (30일 지난 브리핑)</button></div></div><div id="bview" style="min-width:0;max-width:820px"></div></div></section>`;
   $$('[data-mk]', el).forEach((b) => b.onclick = (e) => { e.preventDefault(); macroBig(b.dataset.mk); });
   $$('[data-mr]', el).forEach((b) => b.onclick = () => { cfg.macroRange = +b.dataset.mr; saveCfg(); pageHome(el); });
   bindNews($('.news', el));
@@ -932,7 +932,6 @@ async function pageHome(el) {
 async function showBrief() {
   const v = $('#bview'); if (!v) return;
   $$('#blist [data-b]').forEach((x) => x.classList.toggle('on', x.dataset.b === ui.brief));
-  if (ui.brief === 'num') { v.innerHTML = numTables(); return; }
   const e = BRIEFS.find((x) => x.id === ui.brief);
   if (!e) { v.innerHTML = '<div class="empty">브리핑이 아직 없어요.</div>'; return; }
   v.innerHTML = '<div class="empty">불러오는 중…</div>';
