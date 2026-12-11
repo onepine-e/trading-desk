@@ -413,7 +413,7 @@ function coinLiveHtml(k, L) {
   return (rows.length ? `<div class="pro">${rows.map(([a, b, c]) => `<div><small>${a}</small>${b}${c ? `<em>${c}</em>` : ''}</div>`).join('')}</div>` : '') + tbl;
 }
 // 첫 화면: 크로스에셋 레짐 (일별 등락이 아니라 '지금 어떤 국면인가')
-function regimeBox() {
+function regimeCalc() {
   const g = (k) => { const it = M(k); return it && mstat(it) ? { it, s: mstat(it), p: proStat(it) } : null; };
   const C = [];
   const spx = g('spx'); if (spx?.p?.d200 != null) C.push({ n: '미국 추세', v: `S&P500 200일선 ${sgn(spx.p.d200)}`, st: spx.p.d200 > 0.02 ? 'on' : spx.p.d200 < 0 ? 'off' : 'mid', w: '200일선 위 +2% = 위험 선호 · 아래 = 회피' });
@@ -423,9 +423,14 @@ function regimeBox() {
   const d = g('dxy'); if (d) C.push({ n: '달러', v: `DXY 1개월 ${fpct(d.s.m1, 1)}`, st: d.s.m1 >= 0.025 ? 'off' : d.s.m1 <= -0.01 ? 'on' : 'mid', w: '한 달 +2.5% = 세계 유동성 긴축 · −1% 이하 = 완화' });
   const k = g('kospi'), kr = g('usdkrw'); if (k?.p?.d200 != null) C.push({ n: '한국', v: `코스피 200일선 ${sgn(k.p.d200)}${kr ? ` · 원/달러 1개월 ${fpct(kr.s.m1, 1)}` : ''}`, st: k.p.d200 < 0 ? 'off' : kr && kr.s.m1 > 0.03 ? 'mid' : 'on', w: '코스피 200일선 아래 = 회피 · 원화 급약세(+3%) = 주의' });
   const b = g('btc'); if (b) { const ma50 = smaP(b.it.pts, 50); if (ma50) C.push({ n: '코인', v: `BTC 50일선 ${sgn(b.s.last / ma50 - 1)} (TSB7 필터)`, st: b.s.last > ma50 ? 'on' : 'off', w: 'BTC 50일선 위 = TSB7 매수 허용' }); }
-  if (!C.length) return '';
+  if (!C.length) return null;
   const on = C.filter((x) => x.st === 'on').length, off = C.filter((x) => x.st === 'off').length, sc = on - off;
   const [c, face, head] = sc >= 3 ? ['on', '☀️', '위험 선호 국면'] : sc <= -3 ? ['off', '🌧️', '위험 회피 국면'] : sc > 0 ? ['', '🌤️', '선호 쪽으로 기운 중립'] : sc < 0 ? ['', '☁️', '회피 쪽으로 기운 중립'] : ['', '⛅', '중립 · 신호 엇갈림'];
+  return { C, on, off, sc, c, face, head };
+}
+function regimeBox() {
+  const R = regimeCalc(); if (!R) return '';
+  const { C, on, off, c, face, head } = R;
   const day = [['spx', 'S&P'], ['ndx', '나스닥'], ['kospi', '코스피'], ['btc', 'BTC']].map(([kk, n]) => { const it = M(kk), s = it && mstat(it); return s ? `<span>${n} <em class="num ${cls(s.d1)}">${fpct(s.d1, 1)}</em></span>` : ''; }).join('');
   return `<div class="mood regime ${c}"><div class="face">${face}</div><div><b>${head}</b><p>${C.length}개 축 중 선호 ${on} · 회피 ${off} — 하루 등락이 아니라 추세·변동성·신용·금리·달러 '수준'으로 본 국면</p>
     <div class="note" style="margin-top:4px"><i class="sdot g"></i> 선호 <i class="sdot b" style="margin-left:8px"></i> 회피 <i class="sdot" style="margin-left:8px"></i> 중립 · 항목에 마우스를 올리면 기준</div>
@@ -433,6 +438,58 @@ function regimeBox() {
     <div class="sig" style="margin-top:8px">${day}<span class="mute" style="background:none">최근 거래일</span></div></div></div>`;
 }
 function moodBox() { return regimeBox(); }
+// 첫 화면 맨 위: 오늘 한눈에 (v3.5) — 국면과 행동 · 오늘 밤 일정 · 크게 움직인 것 · 눈여겨볼 수준
+function bigMoves(n = 3) {
+  const out = [];
+  for (const it of MACRO?.items || []) {
+    const P = it.pts || []; if (P.length < 62) continue;
+    const isR = rate(it), s = mstat(it); if (!s) continue;
+    const ch = []; for (let i = P.length - 60; i < P.length; i++) ch.push(isR ? P[i][1] - P[i - 1][1] : P[i][1] / P[i - 1][1] - 1);
+    const sd = sdOf(ch); if (!sd) continue;
+    const v = isR ? s.pp1d : s.d1, z = v / sd;
+    if (Math.abs(z) >= 1.8 && (Date.now() / 1000 - (it.q?.t ? it.q.t / 1000 : P[P.length - 1][0])) < 4 * 86400) out.push({ it, v, z, isR });
+  }
+  const seen = new Set();                    // 같은 묶음(미국 주식 등)은 가장 크게 움직인 하나만
+  return out.sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).filter((x) => { const g = x.it.group || x.it.k; if (seen.has(g)) return false; seen.add(g); return true; }).slice(0, n);
+}
+function watchLevels(n = 3) {
+  const out = [], K = ['vix', 'us10y', 'usdkrw', 'dxy', 'hyief', 'move', 'real10', 'gold', 'oil', 'spx', 'kospi', 'btc'];
+  for (const k of K) {
+    const it = M(k), s = it && mstat(it), p = it && proStat(it); if (!s || !p) continue;
+    const [lv, txt] = level(it, s);
+    if (p.pct1y >= 0.95) out.push({ k, t: `${it.name} 1년 최고권 (${fmtV(it, s.last)})`, w: 2 });
+    else if (p.pct1y <= 0.05) out.push({ k, t: `${it.name} 1년 최저권 (${fmtV(it, s.last)})`, w: 2 });
+    else if (lv === 'warn') out.push({ k, t: `${it.name} ${txt}`, w: 1 });
+  }
+  return out.sort((a, b) => b.w - a.w).slice(0, n);
+}
+function fmtV(it, v) { return it.unit === '%' ? v.toFixed(2) + '%' : v >= 1000 ? Math.round(v).toLocaleString() : v.toFixed(it.dec ?? 2); }
+function todayBox() {
+  if (!MACRO) return '';
+  const R = regimeCalc(), nowT = now();
+  const act = !R ? '' : R.sc <= -3 ? '장기 적립은 계획대로, 새 매매·추가 베팅은 쉬는 날' : R.sc < 0 ? '평소대로 적립 — 서두를 것 없음' : R.sc >= 3 ? '평소대로 — 급등 추격 매수만 조심' : '평소대로';
+  // 오늘 일정: 지금부터 다음 날 07시(한국)까지 = 오늘 밤 미국장까지
+  const kd = new Date(nowT + KSTS * 1000), end = Date.UTC(kd.getUTCFullYear(), kd.getUTCMonth(), kd.getUTCDate() + 1, 7) - KSTS * 1000;
+  const startD = Date.UTC(kd.getUTCFullYear(), kd.getUTCMonth(), kd.getUTCDate(), 0) - KSTS * 1000;
+  const hm = (t) => new Date(t + KSTS * 1000).toISOString().slice(11, 16);
+  const ev = (NEWS?.cal?.econ || []).filter((e) => e.imp === 'High' && e.t >= startD && e.t <= end);
+  const usDay = new Date(nowT - 5 * 3600e3).toISOString().slice(0, 10);
+  const er = (NEWS?.cal?.earn || []).filter((x) => x.day === usDay).slice(0, 3);
+  const evTxt = ev.slice(0, 4).map((e) => e.t < nowT && e.act ? `<span class="done">✓ ${hm(e.t)} ${esc(evKo(e.title))} <b class="num">${esc(e.act)}</b>${e.sur ? ` <em class="${cls(e.sur)}">(예상보다 ${e.sur > 0 ? '+' : ''}${+e.sur.toFixed(3)})</em>` : e.sur === 0 ? ' <em>(예상대로)</em>' : ''}</span>` : `<span>${hm(e.t)} <b>${esc(evKo(e.title))}</b>${e.fc ? ` <em class="mute">예상 ${esc(e.fc)}</em>` : ''}</span>`)
+    .concat(er.map((x) => `<span>${x.when === '장 후' ? '새벽' : x.when === '장 전' ? '밤' : ''} <b>${esc(x.sym)}</b> 실적 <em class="mute">${esc(x.when)}</em></span>`));
+  if (!ev.length) { const nx = (NEWS?.cal?.econ || []).find((e) => e.imp === 'High' && e.t > end); if (nx) { const d = new Date(nx.t + KSTS * 1000); evTxt.push(`<span class="mute">다음 큰 발표: ${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'일월화수목금토'[d.getUTCDay()]}) ${hm(nx.t)} ${esc(evKo(nx.title))}</span>`); } }
+  const mv = bigMoves(), lv = watchLevels();
+  const mvTxt = mv.map(({ it, v, z, isR }) => `<span><b>${esc(it.name)}</b> <em class="num ${cls(v)}">${isR ? (v > 0 ? '+' : '') + Math.round(v * 100) + 'bp' : fpct(v, 1)}</em> <em class="mute">평소의 ${Math.abs(z).toFixed(1)}배</em></span>`);
+  const row = (ic, lab, body, empty) => `<div class="tdr"><span class="ic">${ic}</span><small>${lab}</small><div>${body.length ? body.join('') : `<span class="mute">${empty}</span>`}</div></div>`;
+  return `<div class="todaybox ${R?.c || ''}">
+    <div class="tdh"><b>오늘 한눈에</b>${R ? `<span class="verdict">${R.face} ${R.head}</span>` : ''}</div>
+    ${R ? row('🧭', '오늘 할 일', [`<span><b>${act}</b></span>`], '') : ''}
+    ${row('📅', '오늘 밤까지', evTxt.length && !ev.length && !er.length ? ['<span>큰 발표 없음 — 조용한 날</span>', ...evTxt] : evTxt, '큰 발표 없음 — 조용한 날')}
+    ${row('📈', '크게 움직임', mvTxt, '평소 범위 안 — 특별히 튄 것 없음')}
+    ${row('👀', '눈여겨볼 것', lv.map((x) => `<span>${esc(x.t)}</span>`), '경고 수준인 지표 없음')}
+  </div>`;
+}
+
 
 // 숫자 계산
 function mstat(it) {
@@ -882,7 +939,7 @@ async function pageHome(el) {
   el.innerHTML = `<div class="home">
     <div class="hcol">
       <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span></div>
-        ${moodBox()}${latestBrief()}</section>
+        ${todayBox()}${moodBox()}${latestBrief()}</section>
       <section class="pg" style="--o:2"><h2 class="pt">핵심 지표 <small>누르면 설명과 큰 차트</small></h2><p class="sub">오늘 변화 · 최근 1개월 그래프 · 지금 수준</p><div class="keys">${KEYS.map(keyCard).join('')}</div></section>
       <section class="pg" style="--o:3"><h2 class="pt">금리 기대 <small>시장이 반영한 연준 경로</small></h2><p class="sub">기준금리 · 3개월 · 2년 · 10년 국채 금리로 본 근사치</p>${ratesBox()}</section>
       <section class="pg" id="secSec" style="--o:4"><h2 class="pt">섹터 지도 · 시장 폭 <small>누가 끌고 누가 빠지나</small></h2>${sectorBox()}</section>
