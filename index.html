@@ -285,6 +285,18 @@ h3.mg{font-size:13px;color:var(--mute);font-weight:600;margin:16px 0 8px}
 .road li>i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12.5px;font-weight:700;background:var(--line);color:var(--fg2)}
 .road li.now{border-color:var(--accent);background:var(--accbg)}.road li.now>i{background:var(--accent);color:#fff}.road li.done>i{background:var(--up);color:#fff}
 .road b{font-size:15px}.road p{margin:3px 0 0;font-size:13px;line-height:1.5}
+.cal .cday{margin-bottom:10px}.cal h4{margin:0 0 4px;font-size:13px;color:var(--fg2)}.cal .cday.today h4{color:var(--accent)}
+.cal ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}.cal li{display:grid;grid-template-columns:44px 40px 1fr;gap:8px;align-items:baseline;padding:5px 6px;border-radius:8px;font-size:13px}
+.cal li.hi{background:var(--accbg)}.cal li.past{opacity:.62}.cal li time{color:var(--mute);font-size:12px}.cal li .cur{font-size:11px;color:var(--mute);font-weight:600}
+.cal li small{display:block;color:var(--mute);font-size:11.5px;margin-top:1px}.cal li small em{font-style:normal;font-weight:600}
+.rates .curve{display:flex;gap:10px;align-items:flex-end;height:110px;margin:4px 0 10px;padding:0 4px}.rates .curve>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:2px}
+.rates .curve i{display:block;width:70%;max-width:46px;background:linear-gradient(var(--accent),color-mix(in srgb,var(--accent) 35%,transparent));border-radius:6px 6px 2px 2px}.rates .curve b{font-size:12.5px}.rates .curve small{font-size:11px;color:var(--mute)}
+.secs{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px}.sec{border-radius:10px;padding:8px 9px;background:color-mix(in srgb,var(--line) 60%,transparent);display:flex;flex-direction:column;gap:1px}
+.sec.up{background:color-mix(in srgb,var(--up) calc(var(--a)*100%),transparent)}.sec.dn{background:color-mix(in srgb,var(--dn) calc(var(--a)*100%),transparent)}
+.sec span{font-size:12.5px;font-weight:600}.sec b{font-size:15px}.sec small{font-size:10.5px;color:var(--fg2);opacity:.8}
+.val .vhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:8px}.val .vhead small{display:block;color:var(--mute);font-size:12px}
+.val .vhead .big{font-size:34px;font-weight:800;display:block;line-height:1.15}.val .vhead em{font-style:normal;font-size:12.5px;color:var(--fg2)}.val .vsp{min-width:180px;flex:1;max-width:320px;text-align:right}
+.barch{display:flex;flex-direction:column;gap:4px;margin-top:8px}.barch button small{display:block;color:var(--mute);font-size:12px}
 .nudge{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--accbg);border-radius:14px;padding:14px 16px;flex-wrap:wrap}
 .nudge b{font-size:15.5px}
 .balf{display:flex;flex-direction:column;gap:10px}
@@ -369,7 +381,7 @@ tr.tick-up td{background:var(--upbg)}tr.tick-dn td{background:var(--dnbg)}
 <div class="toast" id="toast"></div>
 <div id="modalRoot"></div>
 <script src="vendor/lightweight-charts-5.1.0.js"></script><!-- 외부 CDN 대신 이 저장소에 둔 사본 -->
-<script src="engine.js?v=202612061055"></script><!-- Claude 계좌 통계 계산에만 사용 -->
-<script src="app.js?v=202612061055"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
+<script src="engine.js?v=202612111200"></script><!-- Claude 계좌 통계 계산에만 사용 -->
+<script src="app.js?v=202612111200"></script><!-- ?v= 는 배포할 때마다 바꿔서 브라우저가 예전 파일을 쓰지 않게 -->
 </body>
 </html>

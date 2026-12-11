@@ -242,11 +242,13 @@ const INFO = {
   vix: ['S&P500 옵션(만기 23~37일) 가격에서 역산한 앞으로 30일 기대 변동성 (연율, %). CBOE 산출.', '헤지 수요(옵션 매수), 최근 실현 변동성, 예정된 이벤트(FOMC·CPI·실적). 평균으로 돌아가려는 힘이 강해요.', 'VIX ÷ √252 ≈ 하루 기대 변동폭. 보통 실현 변동성보다 높아요(변동성 위험 프리미엄 — 보험료). VIX ÷ VIX3M 이 1을 넘으면(역전) 단기 스트레스. 역사적으로 VIX 가 높을 때 이후 수익은 오히려 높았지만, 3개월 안 −10% 하락 확률도 같이 커졌어요.'],
   vix3m: ['S&P500 옵션으로 계산한 앞으로 3개월 기대 변동성.', 'VIX 보다 덜 출렁이고 장기 불안을 반영해요.', 'VIX ÷ VIX3M 0.9 아래 = 평온한 콘탱고, 1 위 = 단기 공포가 장기보다 큰 역전 상태.'],
   move: ['ICE BofA MOVE — 미국 국채 옵션의 1개월 기대 변동성 (bp). "채권 시장의 VIX".', '연준 금리 경로 불확실성, 재정적자·국채 공급, 인플레이션 지표 서프라이즈.', '80 아래 평온 · 100~120 긴장 · 140 위 위기 (2008·2020·2023 SVB). 주식 VIX 보다 먼저 오르는 경우가 있어요.'],
-  hy: ['ICE BofA 미국 하이일드(투기등급) 회사채 옵션 조정 스프레드(OAS) — 같은 만기 국채보다 더 받는 금리.', '부도 위험, 경기 전망, 신용 시장 유동성.', '3% 아래 매우 낙관 · 4~5% 보통 · 6% 위 침체 우려 · 8% 위 위기. 주가보다 신용이 먼저 나빠지는 경우가 많아 "탄광 속 카나리아"로 써요. 한 달 +0.5%p 넘게 벌어지면 경고.'],
+  hyief: ['하이일드 회사채 ETF(HYG) ÷ 7~10년 국채 ETF(IEF) 가격 비율 — 신용 위험 선호를 보는 대용 지표. (HY 스프레드 원자료가 GitHub 에서 막혀 2026-12 대체)', '투기등급 회사의 부도 위험, 경기 전망, 신용 시장 자금 흐름. 하이일드가 국채보다 약하면 비율이 떨어져요.', '비율 하락 = 하이일드 스프레드 확대와 같은 방향. 한 달 −2% 넘게 떨어지면 경고, 200일선 아래로 내려가면 신용 쪽 위험 회피. 주가보다 신용이 먼저 나빠지는 경우가 많아요.'],
+  us3m: ['미 국채 3개월물 금리 — 앞으로 3개월 동안의 기준금리 기대를 가장 직접 반영.', '연준 회의 결과·발언, 단기 자금 수요, 국채 발행량.', '3개월 금리 − 연방기금 실효금리 ≈ 시장이 3개월 안에 반영한 금리 변화 (25bp = 1회). 10년 − 3개월이 마이너스(역전)면 뉴욕 연준이 쓰는 경기침체 신호.'],
+  effr: ['연방기금 실효금리(EFFR) — 은행끼리 하룻밤 빌려주는 실제 평균 금리. 연준 목표 범위 안에서 움직여요 (뉴욕 연준 발표, 하루 늦음).', 'FOMC 결정 (6주마다), 지급준비금 이자율·역레포 금리.', '연준 정책금리 그 자체. 2년·3개월 금리와의 차이가 "시장이 연준보다 앞서 가는 정도"예요.'],
   us10y: ['미 국채 10년물 만기 수익률. 명목 금리 ≈ 실질 금리(TIPS) + 기대 인플레이션(BEI).', '연준 정책 경로 기대 + 기간 프리미엄(장기 보유 대가) + 인플레이션 기대.', '모든 위험자산 할인율의 기준. 한 달 ±0.25%p 넘는 이동이 의미 있는 크기예요. 오르는 이유가 실질 금리면 성장주·코인에 더 부담, 기대 인플레이션이면 실물자산(원자재)에 상대적으로 유리.'],
   us2y: ['미 국채 2년물 — 앞으로 2년 동안의 기준금리 기대를 가장 잘 반영하는 금리.', '연준 발언·고용·물가 지표에 가장 민감해요.', '2년 금리가 기준금리보다 낮으면 시장이 인하를 가격에 넣은 상태. 10년 − 2년(2s10s)이 마이너스(역전)면 역사적으로 1~2년 뒤 침체가 많았고, 역전이 풀리며 가팔라지는 구간에서 침체가 시작된 경우가 많아요 (시점 오차 큼).'],
-  real10: ['10년 물가연동국채(TIPS) 수익률 — 인플레이션을 뺀 실질 금리 (FRED DFII10).', '연준 긴축 강도, 성장 기대.', '금·성장주·코인의 진짜 할인율. 2% 위는 2008년 이후 고점권(긴축적 여건).'],
-  be10: ['10년 명목 국채 − TIPS = 시장이 예상하는 앞으로 10년 평균 인플레이션 (FRED T10YIE).', '유가, 물가 지표, 연준 신뢰도.', '2% 근처면 기대가 고정된 상태 · 2.5% 위는 인플레이션 우려 · 1.5% 아래는 디플레이션·침체 우려.'],
+  real10: ['10년 물가연동국채(TIPS) 수익률 — 인플레이션을 뺀 실질 금리 (CNBC US10YTIP).', '연준 긴축 강도, 성장 기대.', '금·성장주·코인의 진짜 할인율. 2% 위는 2008년 이후 고점권(긴축적 여건).'],
+  be10: ['10년 명목 국채 − TIPS = 시장이 예상하는 앞으로 10년 평균 인플레이션 (CNBC 두 금리로 계산).', '유가, 물가 지표, 연준 신뢰도.', '2% 근처면 기대가 고정된 상태 · 2.5% 위는 인플레이션 우려 · 1.5% 아래는 디플레이션·침체 우려.'],
   dxy: ['달러 대비 6개 통화 가중 지수 (유로 57.6% · 엔 13.6% · 파운드 11.9% · 캐나다달러 9.1% · 크로나 4.2% · 스위스프랑 3.6%).', '미국과 다른 나라의 금리 차, 위험 회피 수요(달러 = 안전자산), 미국 경기 상대 강도.', '달러 강세 = 세계 금융 여건이 조여짐 (신흥국·원자재·코인 부담). 3개월 +5% 넘으면 강한 긴축 신호.'],
   usdkrw: ['달러/원 환율 (1달러 = 몇 원).', '한미 금리 차, 외국인 주식 순매매, 반도체 수출 경기, 세계 달러 흐름.', '코스피 외국인 수급과 반대로 움직이는 경향. 원화 약세 구간에는 국내 상장 미국 ETF 손실이 환율로 완충돼요 (우리 검증: TIGER 나스닥100 낙폭 −31% vs 달러 QQQ −35%).'],
   usdjpy: ['달러/엔 환율.', '미일 금리 차, 일본은행(BOJ) 정책.', '엔은 대표적인 펀딩 통화 — 엔이 1주에 3% 넘게 급강세면 엔 캐리 청산으로 세계 위험자산이 같이 빠질 수 있어요 (2024년 8월).'],
@@ -340,7 +342,10 @@ function proRows(k, it, s, p) {
       if (r && e) R.push(['분해: 실질 + 기대 인플레', `<b class="num">${r.last.toFixed(2)}% + ${e.last.toFixed(2)}%</b>`, `한 달: 실질 ${bp(r.pp1m)} · 기대 인플레 ${bp(e.pp1m)} — ${Math.abs(r.pp1m) > Math.abs(e.pp1m) ? '실질 금리가 주도 (성장주·코인에 더 부담)' : '인플레이션 기대가 주도'}`]);
       const lp = qPct(q('us10y')?.q, last); if (lp != null) R.push(['장기 백분위 (1962~)', `<b class="num">${Math.round(lp * 100)}</b>`, '']); }
   }
-  if (k === 'real10' || k === 'be10' || k === 'hy') { R.push(['한 달 변화', `<b class="num">${bp(s.pp1m)}</b>`, k === 'hy' ? (s.pp1m >= 0.5 ? '경고: 신용 스프레드 급확대' : s.pp1m <= -0.25 ? '신용 여건 개선' : '보통') : '']); }
+  if (k === 'real10' || k === 'be10' || k === 'us3m' || k === 'effr') { R.push(['한 달 변화', `<b class="num">${bp(s.pp1m)}</b>`, '']); }
+  if (k === 'effr' && it.range) R.push(['연준 목표 범위', `<b class="num">${it.range[0]}~${it.range[1]}%</b>`, '실효금리는 보통 범위 하단 +10~15bp 근처']);
+  if (k === 'us3m') { const e = M('effr'), t = M('us10y'); if (e) R.push(['3개월 − 실효금리', `<b class="num">${bp(last - e.pts[e.pts.length - 1][1])}</b>`, '3개월 안 금리 변화 기대 근사 (25bp = 1회)']); if (t) { const sp = (mstat(t)?.last ?? 0) - last; R.push(['10년 − 3개월', `<b class="num">${bp(sp)}</b>`, sp < 0 ? '역전 — 경기침체 경고 신호' : '정상 (우상향)']); } }
+  if (k === 'hyief') { R.push(['한 달 변화', `<b class="num">${sgn(s.m1)}</b>`, s.m1 <= -0.02 ? '경고: 하이일드가 국채보다 크게 약함 (스프레드 확대)' : s.m1 >= 0.01 ? '신용 위험 선호' : '보통']); if (p.d200 != null) R.push(['200일선 대비', `<b class="num">${sgn(p.d200)}</b>`, p.d200 < 0 ? '신용 쪽 위험 회피' : '신용 여건 양호']); }
   if (k === 'dxy' || k === 'usdkrw' || k === 'usdjpy') {
     const P = it.pts, m3 = P.length > 63 ? last / P[P.length - 64][1] - 1 : null;
     R.push(['3개월 변화', `<b class="num">${sgn(m3)}</b>`, k === 'dxy' && m3 > 0.05 ? '강한 달러 — 세계 금융 여건 긴축' : '']);
@@ -413,7 +418,7 @@ function regimeBox() {
   const C = [];
   const spx = g('spx'); if (spx?.p?.d200 != null) C.push({ n: '미국 추세', v: `S&P500 200일선 ${sgn(spx.p.d200)}`, st: spx.p.d200 > 0.02 ? 'on' : spx.p.d200 < 0 ? 'off' : 'mid', w: '200일선 위 +2% = 위험 선호 · 아래 = 회피' });
   const vix = g('vix'), v3 = g('vix3m'); if (vix) { const ts = v3 ? vix.s.last / v3.s.last : null; C.push({ n: '변동성', v: `VIX ${vix.s.last.toFixed(1)}${ts ? ` · 기간구조 ${ts.toFixed(2)}` : ''}`, st: vix.s.last >= 25 || (ts && ts >= 1) ? 'off' : vix.s.last < 18 && (!ts || ts < 0.92) ? 'on' : 'mid', w: 'VIX 25 이상 또는 VIX÷VIX3M ≥ 1 = 회피 · VIX 18 미만 & 콘탱고 = 선호' }); }
-  const hy = g('hy'); if (hy) C.push({ n: '신용', v: `HY 스프레드 ${hy.s.last.toFixed(2)}% (1개월 ${Math.round(hy.s.pp1m * 100)}bp)`, st: hy.s.last >= 5 || hy.s.pp1m >= 0.5 ? 'off' : hy.s.last < 4 && hy.s.pp1m <= 0.1 ? 'on' : 'mid', w: '5% 이상 또는 한 달 +50bp = 회피 · 4% 미만 안정 = 선호' });
+  const hy = g('hyief'); if (hy) C.push({ n: '신용', v: `하이일드÷국채 1개월 ${sgn(hy.s.m1)}${hy.p?.d200 != null ? ` · 200일선 ${sgn(hy.p.d200)}` : ''}`, st: hy.s.m1 <= -0.02 || (hy.p?.d200 ?? 0) < -0.01 ? 'off' : hy.s.m1 >= 0 && (hy.p?.d200 ?? 0) > 0 ? 'on' : 'mid', w: 'HYG÷IEF 한 달 −2% 이하 또는 200일선 아래 = 회피 · 오르면서 200일선 위 = 선호' });
   const t = g('us10y'); if (t) C.push({ n: '금리 충격', v: `10년 ${t.s.last.toFixed(2)}% (1개월 ${Math.round(t.s.pp1m * 100)}bp)`, st: t.s.pp1m >= 0.4 ? 'off' : t.s.pp1m <= 0 ? 'on' : 'mid', w: '한 달 +40bp 이상 = 회피 · 하락 = 선호' });
   const d = g('dxy'); if (d) C.push({ n: '달러', v: `DXY 1개월 ${fpct(d.s.m1, 1)}`, st: d.s.m1 >= 0.025 ? 'off' : d.s.m1 <= -0.01 ? 'on' : 'mid', w: '한 달 +2.5% = 세계 유동성 긴축 · −1% 이하 = 완화' });
   const k = g('kospi'), kr = g('usdkrw'); if (k?.p?.d200 != null) C.push({ n: '한국', v: `코스피 200일선 ${sgn(k.p.d200)}${kr ? ` · 원/달러 1개월 ${fpct(kr.s.m1, 1)}` : ''}`, st: k.p.d200 < 0 ? 'off' : kr && kr.s.m1 > 0.03 ? 'mid' : 'on', w: '코스피 200일선 아래 = 회피 · 원화 급약세(+3%) = 주의' });
@@ -453,7 +458,9 @@ function level(it, s) {      // [색, 한 줄 해설]
   if (k === 'vix') return s.last < 15 ? ['good', '아주 차분'] : s.last < 20 ? ['', '보통'] : s.last < 30 ? ['warn', '긴장 구간'] : ['warn', '공포 구간'];
   if (k === 'vix3m') return s.last < 17 ? ['good', '평온'] : s.last < 23 ? ['', '보통'] : ['warn', '긴장'];
   if (k === 'move') return s.last < 80 ? ['good', '채권 시장 평온'] : s.last < 110 ? ['', '보통'] : s.last < 140 ? ['warn', '채권 긴장'] : ['warn', '채권 위기 수준'];
-  if (k === 'hy') return s.pp1m >= 0.5 ? ['warn', `한 달 +${Math.round(s.pp1m * 100)}bp 확대 — 경고`] : s.last < 3 ? ['good', '매우 낙관 (3% 미만)'] : s.last < 5 ? ['', '보통'] : s.last < 8 ? ['warn', '침체 우려 구간'] : ['warn', '신용 위기 구간'];
+  if (k === 'hyief') return s.m1 <= -0.02 ? ['warn', `한 달 ${fpct(s.m1, 1)} — 신용 위험 확대`] : s.m1 >= 0.01 ? ['good', '신용 위험 선호'] : ['', '신용 보통'];
+  if (k === 'effr') return ['', it.range ? `목표 ${it.range[0]}~${it.range[1]}%` : '연준 정책금리'];
+  if (k === 'us3m') { const e = M('effr'); if (e) { const d = (s.last - e.pts[e.pts.length - 1][1]) * 100; return [Math.abs(d) >= 25 ? 'warn' : '', `실효금리 대비 ${d > 0 ? '+' : ''}${Math.round(d)}bp`]; } }
   if (k === 'be10') return s.last > 2.5 ? ['warn', '인플레이션 우려'] : s.last < 1.5 ? ['warn', '디플레이션 우려'] : ['', '기대 인플레이션 안정'];
   if (k === 'us10y' || k === 'us2y' || k === 'real10') return s.pp1m > 0.25 ? ['warn', `한 달 새 +${s.pp1m.toFixed(2)}%p — 부담`] : s.pp1m < -0.25 ? ['good', `한 달 새 ${s.pp1m.toFixed(2)}%p — 완화`] : ['', '한 달 동안 큰 변화 없음'];
   if (k === 'dxy') return s.m1 > 0.02 ? ['warn', '한 달 새 달러 강세'] : s.m1 < -0.02 ? ['good', '한 달 새 달러 약세'] : ['', '달러 보합'];
@@ -776,6 +783,95 @@ function listItem(e, on) {
   return `<button data-b="${esc(e.id)}" class="${on ? 'on' : ''}"><div class="when"><span class="tag kind k-${esc(e.kind || '')}">${fday(e.t)} ${KIND[e.kind] || '글'}</span><span class="hm">${fhm(e.t)}</span>${S.mood ? `<span class="tag sm ${moodCls(S.mood)}">${esc(S.mood)}</span>` : ''}</div><div class="hl">${esc(S.headline || e.title || '')}</div></button>`;
 }
 
+// ───────────────────────────── 시장 구조 (v3.4, 2026-12-11): 이번 주 일정 · 금리 기대 · 섹터 지도 · 밸류에이션
+const EV_KO = { 'CPI m/m': '소비자물가 (전월비)', 'CPI y/y': '소비자물가 (전년비)', 'Core CPI m/m': '근원 소비자물가 (전월비)', 'Core CPI y/y': '근원 소비자물가 (전년비)',
+  'PPI m/m': '생산자물가 (전월비)', 'Core PPI m/m': '근원 생산자물가 (전월비)', 'Federal Funds Rate': '연준 기준금리 결정', 'FOMC Statement': 'FOMC 성명', 'FOMC Press Conference': '파월 기자회견',
+  'FOMC Economic Projections': 'FOMC 경제전망 (점도표)', 'FOMC Meeting Minutes': 'FOMC 의사록', 'Unemployment Claims': '신규 실업수당 청구', 'Non-Farm Employment Change': '비농업 고용 (만 명)',
+  'Unemployment Rate': '실업률', 'Average Hourly Earnings m/m': '시간당 임금 (전월비)', 'Retail Sales m/m': '소매판매 (전월비)', 'Core Retail Sales m/m': '근원 소매판매',
+  'Core PCE Price Index m/m': '근원 PCE 물가 (전월비)', 'ISM Manufacturing PMI': 'ISM 제조업 지수', 'ISM Services PMI': 'ISM 서비스업 지수', 'JOLTS Job Openings': '구인 건수 (JOLTS)',
+  'Prelim UoM Consumer Sentiment': '미시간 소비자심리 (예비)', 'Prelim UoM Inflation Expectations': '미시간 기대 인플레 (예비)', 'Advance GDP q/q': 'GDP 속보치', 'ADP Non-Farm Employment Change': 'ADP 민간 고용',
+  'BOJ Policy Rate': '일본은행 기준금리', 'Main Refinancing Rate': 'ECB 기준금리', 'Monetary Policy Statement': '통화정책 성명', 'CB Consumer Confidence': '콘퍼런스보드 소비자신뢰', 'Empire State Manufacturing Index': '뉴욕 제조업 지수', 'Philly Fed Manufacturing Index': '필라델피아 제조업 지수' };
+const evKo = (t) => EV_KO[t] || EV_KO[String(t).replace(/^(Prelim|Flash|Final|Revised) /, '')] || t;
+function calBox() {
+  const C = NEWS?.cal;
+  if (!C || (!C.econ?.length && !C.earn?.length)) return '<div class="empty">이번 주 일정을 아직 받지 못했어요 (4시간마다 갱신).</div>';
+  const nowT = now(), kd = (t) => new Date(t + KSTS * 1000), wd = '일월화수목금토', today = kday();
+  const byDay = {};
+  for (const e of C.econ || []) { const d = kd(e.t).toISOString().slice(0, 10); (byDay[d] ||= []).push(e); }
+  const day = (d) => { const x = new Date(d + 'T00:00:00Z'); return `${x.getUTCMonth() + 1}/${x.getUTCDate()} (${wd[x.getUTCDay()]})`; };
+  const row = (e) => {
+    const past = e.t < nowT, hm = kd(e.t).toISOString().slice(11, 16), sur = e.sur;
+    return `<li class="${past ? 'past' : ''} ${e.imp === 'High' ? 'hi' : ''}"><time class="num">${hm}</time><span class="cur">${esc(e.cur)}</span><div><b>${e.imp === 'High' ? '★ ' : ''}${esc(evKo(e.title))}</b>
+      <small>${e.act ? `실제 <b class="num">${esc(e.act)}</b> · ` : ''}예상 <span class="num">${esc(e.fc || '–')}</span> · 이전 <span class="num">${esc(e.prev || '–')}</span>${sur ? ` · <em class="${cls(sur)}">예상보다 ${sur > 0 ? '+' : ''}${+sur.toFixed(3)}</em>` : sur === 0 ? ' · <em>예상과 같음</em>' : ''}</small></div></li>`;
+  };
+  const days = Object.keys(byDay).sort();
+  const econ = days.map((d) => `<div class="cday${d === today ? ' today' : ''}"><h4>${day(d)}${d === today ? ' <span class="tag sm">오늘</span>' : ''}</h4><ul>${byDay[d].map(row).join('')}</ul></div>`).join('');
+  const earn = (C.earn || []).length ? `<div class="cday"><h4>미국 대형주 실적 <small class="mute">미국 날짜 · 장 전 = 한국 밤 22:30 전 · 장 후 = 한국 새벽</small></h4><ul>${C.earn.map((x) => `<li><time class="num">${x.day.slice(5).replace('-', '/')}</time><span class="cur">${esc(x.when)}</span><div><b>${esc(x.sym)}</b> <span class="mute">${esc(x.name)}</span><small>시가총액 ${(x.cap * 10).toLocaleString()}억 달러 · EPS 예상 ${esc(x.eps || '–')}</small></div></li>`).join('')}</ul></div>` : '';
+  return `<div class="cal">${econ}${earn}</div><p class="note" style="margin-top:6px">한국 시간 · ★ = 시장을 크게 움직이는 발표 · 실제값은 발표 뒤 다음 갱신 때 채워져요 · 출처 ForexFactory·나스닥${C.errors && Object.keys(C.errors).length ? ` · 못 받음: ${esc(Object.keys(C.errors).join(', '))}` : ''}</p>`;
+}
+function ratesBox() {
+  const v = (k) => { const it = M(k); return it?.pts?.length ? it.pts[it.pts.length - 1][1] : null; };
+  let e = v('effr'), rg = M('effr')?.range, adj = '';
+  const b3 = v('us3m'), b2 = v('us2y'), b10 = v('us10y');
+  if (e == null || b3 == null) return '<div class="empty">금리 자료를 기다리는 중</div>';
+  { // 이번 주 FOMC 결정이 실효금리(하루 늦게 발표)보다 나중이면 결정 폭만큼 옮겨서 봄
+    const f = (NEWS?.cal?.econ || []).find((x) => x.title === 'Federal Funds Rate' && x.act), ep = M('effr').pts, num = (x) => parseFloat(String(x).replace(/[^\d.-]/g, ''));
+    if (f && f.prev && f.t / 1000 > ep[ep.length - 1][0]) { const dlt = num(f.act) - num(f.prev); if (isFinite(dlt) && dlt) { e += dlt; if (rg) rg = rg.map((x) => +(x + dlt).toFixed(2)); adj = ` · 이번 FOMC ${dlt > 0 ? '+' : ''}${Math.round(dlt * 100)}bp 반영한 추정`; } }
+  }
+  const d3 = (b3 - e) * 100, d2 = b2 != null ? (b2 - e) * 100 : null, sp = b10 != null ? (b10 - b3) * 100 : null;
+  const fomc = (NEWS?.cal?.econ || []).find((x) => x.title === 'Federal Funds Rate');
+  const n3 = Math.round(d3 / 25), lab = (n) => n === 0 ? '변화 없음' : `${Math.abs(n)}회 ${n > 0 ? '인상' : '인하'}`;
+  const bars = [['실효', e], ['3개월', b3], ['2년', b2], ['10년', b10]].filter((x) => x[1] != null);
+  const mx = Math.max(...bars.map((x) => x[1])), mn = Math.min(...bars.map((x) => x[1])) - 0.5;
+  return `<div class="rates">
+    <div class="curve">${bars.map(([n, x]) => `<div><i style="height:${Math.max(6, (x - mn) / (mx - mn) * 100)}%"></i><b class="num">${x.toFixed(2)}</b><small>${n}</small></div>`).join('')}</div>
+    <div class="pro">
+      <div><small>연준 목표 범위 · 실효금리</small><b class="num">${rg ? `${rg[0]}~${rg[1]}%` : '–'} · ${e.toFixed(2)}%</b><em>뉴욕 연준 발표 (하루 늦음)${adj}</em></div>
+      <div><small>3개월 안 반영된 변화 (근사)</small><b class="num ${cls(d3)}">${d3 > 0 ? '+' : ''}${Math.round(d3)}bp ≈ ${lab(n3)}</b><em>3개월 국채 − 실효금리 · 국채가 실효금리보다 보통 몇 bp 낮게 거래돼 근사치</em></div>
+      ${d2 != null ? `<div><small>2년 − 실효금리</small><b class="num ${cls(d2)}">${d2 > 0 ? '+' : ''}${Math.round(d2)}bp</b><em>${d2 > 25 ? '2년 안에 금리가 더 오를 거라는 쪽' : d2 < -25 ? '2년 안에 내릴 거라는 쪽' : '대체로 지금 수준 유지'} (기간 프리미엄 포함)</em></div>` : ''}
+      ${sp != null ? `<div><small>10년 − 3개월 (곡선 기울기)</small><b class="num ${sp < 0 ? 'dn' : ''}">${sp > 0 ? '+' : ''}${Math.round(sp)}bp</b><em>${sp < 0 ? '역전 — 뉴욕 연준이 쓰는 경기침체 경고' : '정상 (우상향)'}</em></div>` : ''}
+      ${fomc ? `<div style="grid-column:1/-1"><small>이번 주 FOMC</small><b class="num">${fomc.act ? `결정 ${esc(fomc.act)}` : '발표 전'} · 예상 ${esc(fomc.fc || '–')} · 이전 ${esc(fomc.prev || '–')}</b><em>${new Date(fomc.t + KSTS * 1000).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/')} 한국 시간</em></div>` : ''}
+    </div>
+    <p class="note">회의별 인상·인하 확률(CME FedWatch)은 유료 선물 자료라 대신 국채 금리 차로 근사해요.</p></div>`;
+}
+function sectorBox() {
+  const S = MACRO?.sectors;
+  if (!S?.rows?.length) return '<div class="empty">섹터 자료를 기다리는 중</div>';
+  const h = ui.secH || 'm1', H = [['d1', '오늘'], ['w1', '1주'], ['m1', '1개월'], ['m3', '3개월'], ['ytd', '올해']];
+  const R = S.rows.slice().sort((a, b) => (b[h] ?? -9) - (a[h] ?? -9));
+  const mx = Math.max(0.01, ...R.map((x) => Math.abs(x[h] || 0)));
+  const a50 = R.filter((x) => x.a50).length, a200 = R.filter((x) => x.a200).length, n = R.length;
+  const rr = S.rsp || [], r3 = rr.length > 64 ? rr[rr.length - 1][1] / rr[rr.length - 64][1] - 1 : null, r1 = rr.length > 22 ? rr[rr.length - 1][1] / rr[rr.length - 22][1] - 1 : null;
+  return `<div class="seg sm" style="margin-bottom:8px">${H.map(([k, t]) => `<button data-sech="${k}" class="${h === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="secs">${R.map((x) => { const v = x[h] || 0, a = Math.min(1, Math.abs(v) / mx); return `<div class="sec ${cls(v)}" style="--a:${(0.12 + a * 0.55).toFixed(2)}" title="${esc(x.sym)} · 50일선 ${x.a50 ? '위' : '아래'} · 200일선 ${x.a200 ? '위' : '아래'}"><span>${esc(x.name)}</span><b class="num">${fpct(v, 1)}</b><small>${x.a200 ? '200일선 위' : '200일선 아래'}</small></div>`; }).join('')}</div>
+    <div class="pro" style="margin-top:8px">
+      <div><small>시장 폭 — 섹터 50일선 · 200일선 위</small><b class="num">${a50}/${n} · ${a200}/${n}</b><em>${a200 >= 8 ? '넓게 오르는 건강한 장' : a200 <= 3 ? '대부분 섹터가 장기 추세 아래 — 약세 폭' : '섞여 있음'}</em></div>
+      <div><small>동일가중 ÷ 시총가중 (RSP/SPY)</small><b class="num">1개월 ${sgn(r1)} · 3개월 ${sgn(r3)}</b><em>${r3 == null ? '' : r3 < -0.03 ? '소수 대형주만 오르는 좁은 장' : r3 > 0.03 ? '대형주보다 나머지가 강함 — 폭이 넓어지는 중' : '쏠림 변화 작음'}</em></div>
+    </div><p class="note">S&P500 11개 섹터 ETF (SPDR) · 빨강 = 오름 · 종목 단위 '200일선 위 종목 비율' 대신 섹터로 본 폭</p>`;
+}
+function valBox() {
+  const V = MACRO?.val;
+  if (!V?.cape) return '<div class="empty">밸류에이션 자료를 기다리는 중</div>';
+  const top = (p) => Math.max(1, Math.round((1 - p) * 100)), nr = V.near || {};
+  const pts = (V.series || []).map(([d, v]) => [Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, 1) / 1000, v]);
+  const B = V.buckets || [];
+  const cur = B.findIndex((b) => V.cape >= b.lo && V.cape <= b.hi + 1e-9);
+  return `<div class="val">
+    <div class="vhead"><div><small>실러 CAPE (경기조정 PER) · ${esc(V.month)}</small><b class="num big">${V.cape.toFixed(1)}</b><em>1881년 이후 상위 <b>${top(V.pct_all)}%</b> · 1990년 이후 상위 <b>${top(V.pct_90)}%</b> · 역대 최고 ${V.max_all.toFixed(1)} · 중앙값 ${V.med_all.toFixed(1)} (1990~ ${V.med_90.toFixed(1)})</em></div>
+      <div class="vsp">${sparkSvg(pts, 365 * 40, 54)}<small class="mute">1990~</small></div></div>
+    <div class="pro">
+      ${V.ecy != null ? `<div><small>초과 CAPE 수익률</small><b class="num ${V.ecy < 1 ? 'dn' : ''}">${V.ecy > 0 ? '+' : ''}${V.ecy.toFixed(2)}%p</b><em>1/CAPE ${(100 / V.cape).toFixed(2)}% − 10년 실질금리 ${V.real10?.toFixed(2)}% · 주식이 물가연동국채보다 더 줄 것으로 보이는 몫. ${V.ecy < 1 ? '거의 없음 — 역사적으로 드문 수준' : V.ecy > 4 ? '넉넉함' : '보통'}</em></div>` : ''}
+      ${V.pe ? `<div><small>확정 실적 기준 PER</small><b class="num">${V.pe}</b><em>${esc(V.pe_month)} 기준 (실적 발표가 몇 달 늦음)</em></div>` : ''}
+    </div>
+    <div class="brt" style="margin-top:8px"><div class="brh"><b>CAPE 구간별 이후 10년 실질 연수익 (S&P500, 배당 재투자, 1881~${esc(V.fut_until || '')})</b><span class="note">중앙값 · 하위 10%</span></div>
+      <table><thead><tr><th>CAPE 구간</th><th>중앙값</th><th>하위 10%</th><th>표본(월)</th></tr></thead><tbody>
+      ${B.map((b, i) => `<tr class="${i === cur ? 'now' : ''}"><td>${i === cur ? '▶ ' : ''}${b.lo} ~ ${b.hi}</td><td class="num ${cls(b.med)}">${fpct(b.med, 1)}</td><td class="num ${cls(b.p10)}">${fpct(b.p10, 1)}</td><td class="num mute">${b.n}</td></tr>`).join('')}
+      ${nr.n ? `<tr class="now"><td>지금과 비슷 (${nr.lo}~${nr.hi})</td><td class="num ${cls(nr.med)}">${fpct(nr.med, 1)}</td><td class="num ${cls(nr.worst)}">최악 ${fpct(nr.worst, 1)}</td><td class="num mute">${nr.n}</td></tr>` : ''}
+      </tbody></table>
+      <div class="note">${nr.n ? `지금과 비슷한 CAPE 는 ${esc(nr.years[0])}~${esc(nr.years[nr.years.length - 1])}년 한 시기뿐이라 표본이 작아요 (2017년 이후 고평가 구간은 아직 10년이 안 지남). ` : ''}밸류에이션은 1~2년 타이밍에는 거의 쓸모없고, 10년 기대수익과 관련이 있어요. 높다고 팔 신호가 아니라 '앞으로의 기대치를 낮춰 잡을 근거'로 써요.</div></div>
+    <p class="note">자료: 실러 CAPE (datahub s-and-p-500, 월별) · 하루 한 번 갱신</p></div>`;
+}
+
 async function pageHome(el) {
   if (!ghOn()) return needGH(el, '시장 지표·뉴스·브리핑');
   if (!MACRO && !NEWS && !SHARED.live) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }
@@ -788,24 +884,41 @@ async function pageHome(el) {
       <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span></div>
         ${moodBox()}${latestBrief()}</section>
       <section class="pg" style="--o:2"><h2 class="pt">핵심 지표 <small>누르면 설명과 큰 차트</small></h2><p class="sub">오늘 변화 · 최근 1개월 그래프 · 지금 수준</p><div class="keys">${KEYS.map(keyCard).join('')}</div></section>
+      <section class="pg" style="--o:3"><h2 class="pt">금리 기대 <small>시장이 반영한 연준 경로</small></h2><p class="sub">기준금리 · 3개월 · 2년 · 10년 국채 금리로 본 근사치</p>${ratesBox()}</section>
+      <section class="pg" id="secSec" style="--o:4"><h2 class="pt">섹터 지도 · 시장 폭 <small>누가 끌고 누가 빠지나</small></h2>${sectorBox()}</section>
+      <section class="pg" style="--o:5"><h2 class="pt">밸류에이션 <small>지금 비싼가 — 장기 기대수익의 바탕</small></h2>${valBox()}</section>
       <section class="pg" style="--o:5"><h2 class="pt">주요 종목 <small>미국 빅테크 · 반도체 · 한국 대표주</small></h2><p class="sub">오늘 등락 · 1개월 변화</p>${stockBox()}</section>
       <section class="pg" style="--o:8"><h2 class="pt">세계 시장 전체</h2><p class="sub">미국 주식 · 금리·달러 · 원자재 · 아시아 · 코인</p>${macroBlock()}</section>
     </div>
     <div class="hcol">
+      <section class="pg" style="--o:2"><h2 class="pt">이번 주 일정 <small>경제 지표 발표 · 대형주 실적</small></h2>${calBox()}</section>
       <section class="pg" style="--o:3"><h2 class="pt">여러 언론이 함께 다룬 뉴스 <small>지난 24시간</small></h2><p class="sub">오늘 시장이 무엇에 반응했는지</p><div class="hot">${hotBox()}</div></section>
       <section class="pg news" style="--o:4"><h2 class="pt">뉴스 <small>${NEWS?.t ? ago(NEWS.t) + ' 받음 · 2시간마다' : ''}</small></h2>${newsBox()}</section>
       <section class="pg learn" style="--o:6"><h2 class="pt">경제 공부 <small>하루 한 개념</small></h2>${learnBox()}</section>
       <section class="pg" style="--o:7"><h2 class="pt">코인 시장</h2>${coinTiles()}</section>
     </div>
   </div>
-  <section class="pg" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${[{ id: 'num' }].concat(list).slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}</div><div id="bview" style="min-width:0;max-width:820px"></div></div></section>`;
+  <section class="pg" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${[{ id: 'num' }].concat(list).slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}<div id="barch" class="barch"><button class="btn2 sm" id="barchBtn">지난 달 요약 보기 (30일 지난 브리핑)</button></div></div><div id="bview" style="min-width:0;max-width:820px"></div></div></section>`;
   $$('[data-mk]', el).forEach((b) => b.onclick = (e) => { e.preventDefault(); macroBig(b.dataset.mk); });
   $$('[data-mr]', el).forEach((b) => b.onclick = () => { cfg.macroRange = +b.dataset.mr; saveCfg(); pageHome(el); });
   bindNews($('.news', el));
+  const bindSec = () => $$('[data-sech]', el).forEach((b) => b.onclick = () => { ui.secH = b.dataset.sech; const box = $('#secSec', el); box.innerHTML = '<h2 class="pt">섹터 지도 · 시장 폭 <small>누가 끌고 누가 빠지나</small></h2>' + sectorBox(); bindSec(); });
+  bindSec();
   bindLearn($('.learn', el));
   $$('[data-goto-brief]', el).forEach((b) => b.onclick = () => { ui.brief = b.dataset.gotoBrief; showBrief(); $('#briefSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $$('#blist [data-b]').forEach((b) => b.onclick = () => { ui.brief = b.dataset.b; $$('#blist [data-b]').forEach((x) => x.classList.toggle('on', x === b)); showBrief(); });
   showBrief();
+  $('#barchBtn', el) && ($('#barchBtn', el).onclick = async () => {
+    const box = $('#barch', el); box.innerHTML = '<span class="note">불러오는 중…</span>';
+    const A = (await ghJSON('desk/briefings/archive/index.json').catch(() => null))?.data || [];
+    box.innerHTML = A.length ? A.slice().reverse().map((a) => `<button class="bitem" data-arch="${esc(a.path)}"><b>${esc(a.month)} 월별 요약</b><small>${a.n}개 브리핑 · 한 줄 요약</small></button>`).join('') : '<span class="note">아직 월별 요약이 없어요.</span>';
+    $$('[data-arch]', box).forEach((b) => b.onclick = async () => {
+      ui.brief = 'arch'; $$('#blist [data-b]').forEach((x) => x.classList.remove('on')); $$('[data-arch]', box).forEach((x) => x.classList.toggle('on', x === b));
+      const v = $('#bview'); v.innerHTML = '<div class="empty">불러오는 중…</div>';
+      const t = await ghText(b.dataset.arch).catch(() => null);
+      v.innerHTML = t == null ? '<div class="empty">불러오지 못했어요</div>' : `<div class="doc md">${md(t.replace(/ <!-- [^>]+ -->/g, ''))}</div>`;
+    });
+  });
   function bindNews(box) {
     $$('[data-nc]', box).forEach((b) => b.onclick = () => { ui.ncat = b.dataset.nc; ui.nmore = false; renderNews(box); });
     const m = $('#nMore', box); if (m) m.onclick = () => { ui.nmore = !ui.nmore; renderNews(box); };
