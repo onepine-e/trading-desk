@@ -468,28 +468,63 @@ function todayBox() {
   if (!MACRO) return '';
   const R = regimeCalc(), nowT = now();
   const act = !R ? '' : R.sc <= -3 ? '장기 적립은 계획대로, 새 매매·추가 베팅은 쉬는 날' : R.sc < 0 ? '평소대로 적립 — 서두를 것 없음' : R.sc >= 3 ? '평소대로 — 급등 추격 매수만 조심' : '평소대로';
-  // 오늘 일정: 지금부터 다음 날 07시(한국)까지 = 오늘 밤 미국장까지
   const kd = new Date(nowT + KSTS * 1000), end = Date.UTC(kd.getUTCFullYear(), kd.getUTCMonth(), kd.getUTCDate() + 1, 7) - KSTS * 1000;
   const startD = Date.UTC(kd.getUTCFullYear(), kd.getUTCMonth(), kd.getUTCDate(), 0) - KSTS * 1000;
   const hm = (t) => new Date(t + KSTS * 1000).toISOString().slice(11, 16);
-  const ev = (NEWS?.cal?.econ || []).filter((e) => e.imp === 'High' && e.t >= startD && e.t <= end);
+  const dw = (t) => { const d = new Date(t + KSTS * 1000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'일월화수목금토'[d.getUTCDay()]})`; };
+  const E = NEWS?.cal?.econ || [];
+  const surTxt = (e) => e.sur ? ` <em class="${cls(e.sur)}">예상보다 ${e.sur > 0 ? '+' : ''}${+e.sur.toFixed(3)}</em>` : e.sur === 0 ? ' <em class="mute">예상대로</em>' : '';
+  // ① 총평 · 왜 (최신 브리핑)
+  const bl = BRIEFS.filter((x) => x.kind !== 'review').sort((x, y) => y.t - x.t), B0 = bl[0], S = B0?.summary || {};
+  const inl = (t) => md(t).replace(/^<p>|<\/p>$/g, '');
+  const headB = B0 ? `<div class="tdhead"><div class="meta"><span class="tag ${B0.kind === 'morning' ? 'acc' : ''}">${KIND[B0.kind] || ''} 브리핑</span><span>${ago(B0.t)}</span>${S.mood ? `<span class="tag sm ${moodCls(S.mood)}">${esc(S.mood)}</span>` : ''}</div>
+    <h3>${esc(S.headline || B0.title || '')}</h3>${(S.points || []).length ? `<ul>${S.points.slice(0, 5).map((p) => `<li>${inl(p)}</li>`).join('')}</ul>` : ''}
+    ${(S.strong?.length || S.weak?.length) ? `<p class="sw">${S.strong?.length ? `<span>강함 <b class="up">${esc(S.strong.join(' · '))}</b></span>` : ''}${S.weak?.length ? `<span>약함 <b class="dn">${esc(S.weak.join(' · '))}</b></span>` : ''}</p>` : ''}
+    <button class="linkbtn" data-goto-brief="${esc(B0.id)}">브리핑 전체 읽기 →</button></div>` : '';
+  // ② 숫자 테이프
+  const TAPE = ['spx', 'ndx', 'kospi', 'usdkrw', 'us10y', 'dxy', 'vix', 'gold', 'wti', 'btc'];
+  const SHORT = { spx: 'S&P500', ndx: '나스닥100', kospi: '코스피', usdkrw: '원/달러', us10y: '미 10년', dxy: '달러지수', vix: 'VIX', gold: '금', wti: 'WTI', btc: 'BTC' };
+  const tape = TAPE.map((k) => { const it = M(k), st = it && mstat(it); if (!st) return ''; const isR = rate(it); const v = isR ? st.pp1d : st.d1;
+    return `<button class="tp" data-mk="${k}"><span>${esc(SHORT[k] || it.name)}</span><b class="num">${fmtM(st.last, it)}</b><em class="num ${cls(v)}">${isR ? (v > 0 ? '+' : '') + Math.round((v || 0) * 100) + 'bp' : fpct(v, 1)}</em></button>`; }).join('');
+  // ③ 일정: 오늘 밤 · 이번 주 남은 것 · 이번 주 결과
+  const tonight = E.filter((e) => e.imp === 'High' && e.t >= startD && e.t <= end);
+  const later = E.filter((e) => e.imp === 'High' && e.t > end).slice(0, 3);
+  const done = E.filter((e) => e.imp === 'High' && e.t < startD && e.act).slice(-3);
   const usDay = new Date(nowT - 5 * 3600e3).toISOString().slice(0, 10);
   const er = (NEWS?.cal?.earn || []).filter((x) => x.day === usDay).slice(0, 3);
-  const evTxt = ev.slice(0, 4).map((e) => e.t < nowT && e.act ? `<span class="done">✓ ${hm(e.t)} ${esc(evKo(e.title))} <b class="num">${esc(e.act)}</b>${e.sur ? ` <em class="${cls(e.sur)}">(예상보다 ${e.sur > 0 ? '+' : ''}${+e.sur.toFixed(3)})</em>` : e.sur === 0 ? ' <em>(예상대로)</em>' : ''}</span>` : `<span>${hm(e.t)} <b>${esc(evKo(e.title))}</b>${e.fc ? ` <em class="mute">예상 ${esc(e.fc)}</em>` : ''}</span>`)
-    .concat(er.map((x) => `<span>${x.when === '장 후' ? '새벽' : x.when === '장 전' ? '밤' : ''} <b>${esc(x.sym)}</b> 실적 <em class="mute">${esc(x.when)}</em></span>`));
-  if (!ev.length) { const nx = (NEWS?.cal?.econ || []).find((e) => e.imp === 'High' && e.t > end); if (nx) { const d = new Date(nx.t + KSTS * 1000); evTxt.push(`<span class="mute">다음 큰 발표: ${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'일월화수목금토'[d.getUTCDay()]}) ${hm(nx.t)} ${esc(evKo(nx.title))}</span>`); } }
+  const evLi = (e, withDay) => `<li>${withDay ? dw(e.t) + ' ' : ''}${hm(e.t)} <b>${esc(evKo(e.title))}</b>${e.t < nowT && e.act ? ` → <b class="num">${esc(e.act)}</b>${surTxt(e)}` : e.fc ? ` <em class="mute">예상 ${esc(e.fc)}</em>` : ''}</li>`;
+  const calHtml = `<div class="tdsub">오늘 밤까지</div><ul class="tdl">${tonight.length ? tonight.slice(0, 4).map((e) => evLi(e)).join('') : '<li class="mute">큰 발표 없음 — 조용한 날</li>'}${er.map((x) => `<li><b>${esc(x.sym)}</b> 실적 <em class="mute">${esc(x.when)}</em></li>`).join('')}</ul>
+    ${later.length ? `<div class="tdsub">이번 주 남은 큰 발표</div><ul class="tdl">${later.map((e) => evLi(e, true)).join('')}</ul>` : ''}
+    ${done.length ? `<div class="tdsub">이번 주 발표 결과</div><ul class="tdl">${done.map((e) => evLi(e, true)).join('')}</ul>` : ''}`;
+  // ④ 크게 움직임 · 눈여겨볼 것
   const mv = bigMoves(), lv = watchLevels();
-  const mvTxt = mv.map(({ it, v, z, isR }) => `<span><b>${esc(it.name)}</b> <em class="num ${cls(v)}">${isR ? (v > 0 ? '+' : '') + Math.round(v * 100) + 'bp' : fpct(v, 1)}</em> <em class="mute">평소의 ${Math.abs(z).toFixed(1)}배</em></span>`);
-  const row = (ic, lab, body, empty) => `<div class="tdr"><span class="ic">${ic}</span><small>${lab}</small><div>${body.length ? body.join('') : `<span class="mute">${empty}</span>`}</div></div>`;
-  const pl = planLine();
+  const mvHtml = mv.length ? mv.map(({ it, v, z, isR }) => `<li><b>${esc(it.name)}</b> <em class="num ${cls(v)}">${isR ? (v > 0 ? '+' : '') + Math.round(v * 100) + 'bp' : fpct(v, 1)}</em> <em class="mute">평소 하루 움직임의 ${Math.abs(z).toFixed(1)}배</em></li>`).join('') : '<li class="mute">평소 범위 안 — 특별히 튄 것 없음</li>';
+  const lvHtml = lv.length ? lv.map((x) => `<li>${esc(x.t)}</li>`).join('') : '<li class="mute">경고 수준인 지표 없음</li>';
+  // ⑤ 구조 한 줄씩: 금리 · 섹터 · 밸류에이션 · 코인
+  const lastV = (k) => { const it = M(k); return it?.pts?.length ? it.pts[it.pts.length - 1][1] : null; };
+  const st = [];
+  { const e = lastV('effr'), b3 = lastV('us3m'), t10 = M('us10y'), s10 = t10 && mstat(t10);
+    if (e != null && b3 != null) { let ee = e; const f = E.find((x) => x.title === 'Federal Funds Rate' && x.act), ep = M('effr').pts, num = (x) => parseFloat(String(x).replace(/[^\d.-]/g, ''));
+      if (f && f.prev && f.t / 1000 > ep[ep.length - 1][0]) ee += num(f.act) - num(f.prev);
+      const d3 = Math.round((b3 - ee) * 100), n = Math.round(d3 / 25);
+      st.push(['금리', `3개월 안 ${n ? `약 ${Math.abs(n)}회 ${n > 0 ? '인상' : '인하'}` : '변화 없음'} 반영 (${d3 > 0 ? '+' : ''}${d3}bp)${s10 ? ` · 10년 ${s10.last.toFixed(2)}% (1개월 ${s10.pp1m > 0 ? '+' : ''}${Math.round(s10.pp1m * 100)}bp)` : ''}`, 'rates']); } }
+  { const SC = MACRO.sectors; if (SC?.rows?.length) { const R1 = SC.rows.slice().sort((x, y) => (y.m1 ?? -9) - (x.m1 ?? -9)), n = R1.length, a200 = R1.filter((x) => x.a200).length;
+      st.push(['섹터', `1개월 강함 <b>${esc(R1[0].name)} ${fpct(R1[0].m1, 1)}</b>·${esc(R1[1].name)} · 약함 <b>${esc(R1[n - 1].name)} ${fpct(R1[n - 1].m1, 1)}</b> · 200일선 위 ${a200}/${n} ${a200 <= 3 ? '(폭 약함)' : a200 >= 8 ? '(폭 넓음)' : ''}`, 'sec']); } }
+  { const V = MACRO.val; if (V?.cape) st.push(['밸류에이션', `CAPE ${V.cape.toFixed(1)} · 1881년 이후 상위 ${Math.max(1, Math.round((1 - V.pct_all) * 100))}%${V.ecy != null ? ` · 초과 수익률 ${V.ecy > 0 ? '+' : ''}${V.ecy.toFixed(1)}%p` : ''} → ${V.pct_all >= 0.9 ? '앞으로 10년 기대수익은 낮게 잡기' : V.pct_all <= 0.3 ? '장기 기대수익 넉넉한 편' : '보통'}`, 'val']); }
+  { const it = M('btc'), sb = it && mstat(it), f = MKT?.btc_filter, fg = MKT?.extra?.fng;
+    if (sb) st.push(['코인', `BTC ${fmtM(sb.last, it)} (<em class="${cls(sb.d1)}">${fpct(sb.d1, 1)}</em>) · ${f ? `50일선 ${pc1(f.gap)} → TSB7 ${f.on ? '<b class="up">켜짐 — 봇 매수 허용</b>' : '<b class="dn">꺼짐 — 봇 쉬는 중</b>'}` : ''}${fg ? ` · 공포탐욕 ${fg.now} ${esc(fg.label)}` : ''}`, '']); }
   return `<div class="todaybox ${R?.c || ''}">
     <div class="tdh"><b>오늘 한눈에</b>${R ? `<span class="verdict">${R.face} ${R.head} <em class="mute">선호 ${R.on} · 회피 ${R.off}</em></span>` : ''}</div>
-    ${pl ? row('🎯', '내 계획', pl, '') : ''}
-    ${R ? row('🧭', '오늘 할 일', [`<span><b>${act}</b></span>`], '') : ''}
-    ${row('📅', '오늘 밤까지', evTxt.length && !ev.length && !er.length ? ['<span>큰 발표 없음 — 조용한 날</span>', ...evTxt] : evTxt, '큰 발표 없음 — 조용한 날')}
-    ${row('📈', '크게 움직임', mvTxt, '평소 범위 안 — 특별히 튄 것 없음')}
-    ${row('👀', '눈여겨볼 것', lv.map((x) => `<span>${esc(x.t)}</span>`), '경고 수준인 지표 없음')}
-    ${R ? `<details class="tdmore"><summary>국면 판단 7개 축 보기</summary>${regimeAxes(R)}</details>` : ''}
+    ${R ? `<div class="tdact">🧭 <b>${act}</b></div>` : ''}
+    <div class="tdgrid">
+      <div class="tdc tdc1">${headB}
+        ${R ? `<details class="tdmore"><summary>국면 판단 7개 축 보기</summary>${regimeAxes(R)}</details>` : ''}</div>
+      <div class="tdc tdc2"><div class="tdsub">주요 시세 <small class="mute">최근 거래일 · 누르면 상세</small></div><div class="tape">${tape}</div>
+        <div class="tdsub">📈 크게 움직임</div><ul class="tdl">${mvHtml}</ul>
+        <div class="tdsub">👀 눈여겨볼 것</div><ul class="tdl">${lvHtml}</ul></div>
+      <div class="tdc tdc3"><div class="tdsub big">📅 일정</div>${calHtml}
+        <div class="tdsub big">🧱 시장 구조</div><ul class="tdl tds">${st.map(([n, t, tab]) => `<li><span class="lab">${n}</span><span>${t}${tab ? ` <button class="linkbtn sm" data-ht2="${tab}">자세히 →</button>` : ''}</span></li>`).join('')}</ul></div>
+    </div>
     <p class="note nosig">공부·위험 점검용이에요. 매매 타이밍 신호가 아니에요 — 이런 신호로 지수를 이긴 규칙은 검증에서 나오지 않았어요 (검증 탭 '주식').</p>
   </div>`;
 }
@@ -499,28 +534,6 @@ function regimeAxes(R) {
     <div class="rg">${R.C.map((x) => `<div class="rgi ${x.st}" title="${esc(x.w)}"><i></i><span>${x.n}</span><em class="num">${x.v}</em></div>`).join('')}</div>
     <div class="sig" style="margin-top:8px">${day}<span class="mute" style="background:none">최근 거래일</span></div>`;
 }
-function planLine() {        // 자산 탭 기록(비공개)에서: 마통 진행률 · 남은 개월 · 다음 할 일 — 금액은 첫 화면에 안 띄움
-  if (!LG?.accts) return null;
-  const today = kday(), loans = LG.accts.filter((a) => a.kind === 'loan');
-  const out = [];
-  if (loans.length) {
-    const at = (d) => loans.reduce((x, a) => x + acctBal(a, d).v, 0), dates = [...new Set(LG.accts.flatMap((a) => (a.hist || []).map((h) => h.d)))].sort();
-    const now_ = at(today), start = Math.max(now_, ...dates.map(at));
-    if (now_ > 0 && start > 0) {
-      const pay = +LG.plan?.pay || 0, r = (+LG.plan?.rate || 0) / 1200;
-      let left = null; if (pay > 0) left = !r ? Math.ceil(now_ / pay) : pay > now_ * r ? Math.ceil(-Math.log(1 - r * now_ / pay) / Math.log(1 + r)) : null;
-      const t0 = new Date(Date.parse(today)), dn = left != null ? new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + left, 1)) : null;
-      out.push(`<span>마통 <b class="num">${Math.round((1 - now_ / start) * 100)}%</b> 갚음${left != null ? ` · 약 <b class="num">${left}개월</b> 남음 (${dn.getUTCFullYear()}년 ${dn.getUTCMonth() + 1}월)` : ' · <a href="#asset">계획 숫자 넣기</a>'}</span>`);
-    } else if (start > 0) out.push('<span><b>마통 다 갚음 🎉</b> → 장기 칸 적립 시작</span>');
-    const last = dates[dates.length - 1], gap = last ? Math.round((Date.parse(today) - Date.parse(last)) / 864e5) : null;
-    if (gap != null && gap > 35) out.push(`<span class="mute">월말 잔액 입력 ${gap}일 지남 — <a href="#asset">자산 탭</a></span>`);
-  }
-  const m = new Date(now() + KSTS * 1000);
-  if (m.getUTCMonth() === 11) out.push(`<span>12/31까지 연금저축 올해분 결정 <em class="mute">(D-${31 - m.getUTCDate()})</em></span>`);
-  return out.length ? out : null;
-}
-
-
 // 숫자 계산
 function mstat(it) {
   const P = it.pts || [], n = P.length;
@@ -893,7 +906,8 @@ function calBox() {
   };
   const allDays = Object.keys(byDay).sort(), days = ui.calPast ? allDays : allDays.filter((d) => d >= today), nPast = allDays.length - days.length;
   const econ = days.map((d) => `<div class="cday${d === today ? ' today' : ''}"><h4>${day(d)}${d === today ? ' <span class="tag sm">오늘</span>' : ''}</h4><ul>${byDay[d].map(row).join('')}</ul></div>`).join('');
-  const earn = (C.earn || []).length ? `<div class="cday"><h4>미국 대형주 실적 <small class="mute">미국 날짜 · 장 전 = 한국 밤 22:30 전 · 장 후 = 한국 새벽</small></h4><ul>${C.earn.map((x) => `<li><time class="num">${x.day.slice(5).replace('-', '/')}</time><span class="cur">${esc(x.when)}</span><div><b>${esc(x.sym)}</b> <span class="mute">${esc(x.name)}</span><small>시가총액 ${(x.cap * 10).toLocaleString()}억 달러 · EPS 예상 ${esc(x.eps || '–')}</small></div></li>`).join('')}</ul></div>` : '';
+  const EA = (C.earn || []).filter((x) => x.day >= new Date(now() - 5 * 3600e3).toISOString().slice(0, 10)), eMore = ui.earnMore ? EA : EA.slice(0, 6);
+  const earn = EA.length ? `<div class="cday"><h4>미국 대형주 실적 <small class="mute">미국 날짜 · 장 전 = 한국 밤 22:30 전 · 장 후 = 한국 새벽</small></h4><ul>${eMore.map((x) => `<li><time class="num">${x.day.slice(5).replace('-', '/')}</time><span class="cur">${esc(x.when)}</span><div><b>${esc(x.sym)}</b> <span class="mute">${esc(x.name)}</span><small>시가총액 ${(x.cap * 10).toLocaleString()}억 달러 · EPS 예상 ${esc(x.eps || '–')}</small></div></li>`).join('')}</ul>${EA.length > 6 ? `<button class="linkbtn sm" data-earnmore>${ui.earnMore ? '접기' : `실적 ${EA.length - 6}개 더 보기`}</button>` : ''}</div>` : '';
   const tog = (ui.calPast || nPast) ? `<button class="btn2 sm" data-calpast style="margin-bottom:8px">${ui.calPast ? '지난 발표 숨기기' : `지난 발표 보기 (${nPast}일)`}</button>` : '';
   return `${tog}<div class="cal">${econ || '<div class="empty">이번 주 남은 중요 발표가 없어요.</div>'}${earn}</div><p class="note" style="margin-top:6px">한국 시간 · ★ = 시장을 크게 움직이는 발표 · 실제값은 발표 뒤 다음 갱신 때 채워져요 · 출처 ForexFactory·나스닥${C.errors && Object.keys(C.errors).length ? ` · 못 받음: ${esc(Object.keys(C.errors).join(', '))}` : ''}</p>`;
 }
@@ -960,7 +974,11 @@ function valBox() {
     <p class="note">자료: 실러 CAPE (datahub s-and-p-500, 월별) · 하루 한 번 갱신</p></div>`;
 }
 
+const isWide = () => window.matchMedia('(min-width: 1280px)').matches;
+let lastWide = null;
+window.addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(() => { const w = isWide(); if (lastWide !== null && w !== lastWide && ui.page === 'home') renderPage(); lastWide = w; }, 250); });
 async function pageHome(el) {
+  lastWide = isWide();
   if (!ghOn()) return needGH(el, '시장 지표·뉴스·브리핑');
   if (!MACRO && !NEWS && !SHARED.live) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }
   const d = new Date(now() + KSTS * 1000), wd = '일월화수목금토'[d.getUTCDay()];
@@ -973,9 +991,21 @@ async function pageHome(el) {
     ['sec', '섹터·시장 폭', () => sectorBox()], ['val', '밸류에이션', () => valBox()], ['hot', '뉴스', () => `<h3 class="h3s">여러 언론이 함께 다룬 뉴스 <small class="mute">지난 24시간</small></h3><div class="hot">${hotBox()}</div><div class="news" style="margin-top:12px">${newsBox()}</div>`]];
   const L3 = [['주요 종목 <small>미국 빅테크 · 반도체 · 한국 대표주</small>', () => stockBox()], ['세계 시장 전체 <small>지표 36개</small>', () => macroBlock()],
     ['경제 공부 <small>하루 한 개념</small>', () => `<div class="learn">${learnBox()}</div>`], ['코인 시장', () => coinTiles()]];
+  const wide = isWide(); $('.app')?.classList.toggle('wide', wide);
+  const dateRow = `<div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span><span class="seg sm modeseg" title="간편: 핵심만 · 프로: 모든 카드 펼침"><button data-hm="simple" class="${pro ? '' : 'on'}">간편</button><button data-hm="pro" class="${pro ? 'on' : ''}">프로</button></span></div>`;
+  const briefHtml = `<section class="pg s12" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${list.slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}<div id="barch" class="barch"><button class="btn2 sm" id="barchBtn">지난 달 요약 보기 (30일 지난 브리핑)</button></div></div><div id="bview" style="min-width:0;max-width:1100px"></div></div></section>`;
+  if (wide) {
+    const SPAN = { keys: 's12', cal: 's4', rates: 's4', val: 's4', sec: 's6', hot: 's6' }, L3S = ['s6', 's12', 's6', 's6'];
+    const ORDER = ['keys', 'cal', 'rates', 'val', 'sec', 'hot'];
+    el.innerHTML = `<div class="dgrid">
+      <section class="pg s12">${dateRow}${todayBox()}</section>
+      ${ORDER.map((k) => { const t = TABS.find((x) => x[0] === k); return `<section class="pg ${SPAN[k]}" id="sec-${k}"><h2 class="pt">${t[1]}</h2>${t[2]()}</section>`; }).join('')}
+      ${[0, 3, 2, 1].map((i) => `<section class="pg ${L3S[i]} l3w"><details class="l3d"${pro ? ' open' : ''}><summary>${L3[i][0]}</summary><div class="l3b">${pro ? L3[i][1]() : ''}</div></details></section>`).join('')}
+      ${briefHtml}</div>`;
+  } else
   el.innerHTML = `<div class="home1">
     <section class="pg" style="--o:1"><div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span><span class="seg sm modeseg" title="간편: 핵심만 · 프로: 모든 카드 펼침"><button data-hm="simple" class="${pro ? '' : 'on'}">간편</button><button data-hm="pro" class="${pro ? 'on' : ''}">프로</button></span></div>
-      ${todayBox()}${latestBrief()}</section>
+      ${todayBox()}</section>
     ${pro ? TABS.map(([k, t, f]) => `<section class="pg" id="sec-${k}"><h2 class="pt">${t}</h2>${f()}</section>`).join('')
       : `<section class="pg" id="deep"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 class="pt" style="margin:0">시장 깊이 <small>필요할 때 하나씩</small></h2><div class="seg sm tabseg">${TABS.map(([k, t]) => `<button data-ht="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div></div><div id="deepBody" style="margin-top:12px">${TABS.find((x) => x[0] === tab)[2]()}</div></section>`}
     <section class="pg l3">${L3.map(([t, f], i) => `<details class="l3d"${pro ? ' open' : ''}><summary>${t}</summary><div class="l3b">${pro ? f() : ''}</div></details>`).join('')}</section>
@@ -987,12 +1017,18 @@ async function pageHome(el) {
     $$('.news', root).forEach((n) => bindNews(n));
     $$('.learn', root).forEach((n) => bindLearn(n));
     $$('[data-sech]', root).forEach((b) => b.onclick = () => { ui.secH = b.dataset.sech; const box = b.closest('#deepBody, #sec-sec'); const keepH = box.id === 'sec-sec' ? '<h2 class="pt">섹터·시장 폭</h2>' : ''; box.innerHTML = keepH + sectorBox(); bindDeep(box); });
+    $$('[data-earnmore]', root).forEach((b) => b.onclick = () => { ui.earnMore = !ui.earnMore; const box = b.closest('#deepBody, #sec-cal'); box.innerHTML = (box.id === 'sec-cal' ? '<h2 class="pt">일정</h2>' : '') + calBox(); bindDeep(box); });
     $$('[data-calpast]', root).forEach((b) => b.onclick = () => { ui.calPast = !ui.calPast; const box = b.closest('#deepBody, #sec-cal'); box.innerHTML = (box.id === 'sec-cal' ? '<h2 class="pt">일정</h2>' : '') + calBox(); bindDeep(box); });
   };
   bindDeep(el);
   $$('[data-hm]', el).forEach((b) => b.onclick = () => { cfg.homeMode = b.dataset.hm; saveCfg(); pageHome(el); });
   $$('[data-ht]', el).forEach((b) => b.onclick = () => { ui.homeTab = b.dataset.ht; $$('[data-ht]', el).forEach((x) => x.classList.toggle('on', x === b)); const box = $('#deepBody', el); box.innerHTML = TABS.find((x) => x[0] === ui.homeTab)[2](); bindDeep(box); });
-  $$('.l3d', el).forEach((dd, i) => dd.addEventListener('toggle', () => { const body = $('.l3b', dd); if (dd.open && !body.innerHTML) { body.innerHTML = L3[i][1](); bindDeep(body); } }));
+  const l3map = wide ? [0, 3, 2, 1] : [0, 1, 2, 3];
+  $$('.l3d', el).forEach((dd, i) => dd.addEventListener('toggle', () => { const body = $('.l3b', dd); if (dd.open && !body.innerHTML) { body.innerHTML = L3[l3map[i]][1](); bindDeep(body); } }));
+  $$('[data-ht2]', el).forEach((b) => b.onclick = () => { const k = b.dataset.ht2; if (wide) { $(`#sec-${k}`, el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (cfg.homeMode === 'pro') { $(`#sec-${k}`, el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    ui.homeTab = k; $$('[data-ht]', el).forEach((x) => x.classList.toggle('on', x.dataset.ht === k)); const box = $('#deepBody', el); if (box) { box.innerHTML = TABS.find((x) => x[0] === k)[2](); bindDeep(box); $('#deep', el).scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+  $$('.tape [data-mk]', el).forEach((b) => b.onclick = () => macroBig(b.dataset.mk));
   $$('[data-goto-brief]', el).forEach((b) => b.onclick = () => { ui.brief = b.dataset.gotoBrief; showBrief(); $('#briefSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $$('#blist [data-b]').forEach((b) => b.onclick = () => { ui.brief = b.dataset.b; $$('#blist [data-b]').forEach((x) => x.classList.toggle('on', x === b)); showBrief(); });
   showBrief();
@@ -1422,6 +1458,7 @@ function renderNav() {
   $$('#tabs [data-page], #bnav [data-page]').forEach((b) => b.onclick = () => { const p = b.dataset.page; if (p === ui.page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } history.pushState(null, '', '#' + p); setPage(p); });
 }
 function renderPage() {
+  if (ui.page !== 'home') $('.app')?.classList.remove('wide');
   if (ui.page === 'home') pageHome($('#pg-home'));
   else if (ui.page === 'auto') pageAuto($('#pg-auto'));
   else if (ui.page === 'asset') pageAsset($('#pg-asset'));
