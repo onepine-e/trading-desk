@@ -975,10 +975,12 @@ function valBox() {
 }
 
 const isWide = () => window.matchMedia('(min-width: 1280px)').matches;
+const wideCols = () => window.matchMedia('(min-width: 1700px)').matches ? 3 : 2;
+const layoutKey = () => isWide() ? 'w' + wideCols() : 'n';
 let lastWide = null;
-window.addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(() => { const w = isWide(); if (lastWide !== null && w !== lastWide && ui.page === 'home') renderPage(); lastWide = w; }, 250); });
+window.addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(() => { const w = layoutKey(); if (lastWide !== null && w !== lastWide && ui.page === 'home') renderPage(); lastWide = w; }, 250); });
 async function pageHome(el) {
-  lastWide = isWide();
+  lastWide = layoutKey();
   if (!ghOn()) return needGH(el, '시장 지표·뉴스·브리핑');
   if (!MACRO && !NEWS && !SHARED.live) { el.innerHTML = '<div class="pg"><div class="empty">불러오는 중…</div></div>'; return; }
   const d = new Date(now() + KSTS * 1000), wd = '일월화수목금토'[d.getUTCDay()];
@@ -993,14 +995,18 @@ async function pageHome(el) {
     ['경제 공부 <small>하루 한 개념</small>', () => `<div class="learn">${learnBox()}</div>`], ['코인 시장', () => coinTiles()]];
   const wide = isWide(); $('.app')?.classList.toggle('wide', wide);
   const dateRow = `<div class="today"><span class="date">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${wd}요일</span>${sessions().map(([n, o, t]) => `<span class="pill ${o ? 'open' : ''}"><i></i>${n} ${t}</span>`).join('')}<span class="grow"></span><span class="note" id="liveStat">${liveTxt(upd)}</span><span class="seg sm modeseg" title="간편: 핵심만 · 프로: 모든 카드 펼침"><button data-hm="simple" class="${pro ? '' : 'on'}">간편</button><button data-hm="pro" class="${pro ? 'on' : ''}">프로</button></span></div>`;
-  const briefHtml = `<section class="pg s12" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${list.slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}<div id="barch" class="barch"><button class="btn2 sm" id="barchBtn">지난 달 요약 보기 (30일 지난 브리핑)</button></div></div><div id="bview" style="min-width:0;max-width:1100px"></div></div></section>`;
+  const briefHtml = `<section class="pg s12" id="briefSec"><h2 class="pt">브리핑 <small>Claude 가 매일 09:20 아침 · 21:20 저녁에 정리</small></h2><div class="mk" style="margin-top:12px"><div class="blist2" id="blist">${list.slice(0, 61).map((x) => listItem(x, x.id === ui.brief)).join('')}<div id="barch" class="barch"><button class="btn2 sm" id="barchBtn">지난 달 요약 보기 (30일 지난 브리핑)</button></div></div><div id="bview" style="min-width:0;max-width:1400px"></div></div></section>`;
   if (wide) {
-    const SPAN = { keys: 's12', cal: 's4', rates: 's4', val: 's4', sec: 's6', hot: 's6' }, L3S = ['s6', 's12', 's6', 's6'];
-    const ORDER = ['keys', 'cal', 'rates', 'val', 'sec', 'hot'];
+    // 줄 맞춤 격자 대신 '세로 열' 배치: 카드 높이가 달라도 빈칸이 안 생김 (가로 1700px 이상 3열, 그 아래 2열)
+    const card = (k) => { const t = TABS.find((x) => x[0] === k); return `<section class="pg" id="sec-${k}"><h2 class="pt">${t[1]}</h2>${t[2]()}</section>`; };
+    const fold = (i) => `<section class="pg l3w"><details class="l3d" data-l3="${i}"${pro ? ' open' : ''}><summary>${L3[i][0]}</summary><div class="l3b">${pro ? L3[i][1]() : ''}</div></details></section>`;
+    const COLS = wideCols() === 3 ? [['cal', 'sec', 'l3:2'], ['rates', 'val', 'l3:3'], ['hot', 'l3:0']] : [['cal', 'rates', 'sec', 'l3:2'], ['val', 'hot', 'l3:0', 'l3:3']];
+    const put = (x) => x.startsWith('l3:') ? fold(+x.slice(3)) : card(x);
     el.innerHTML = `<div class="dgrid">
       <section class="pg s12">${dateRow}${todayBox()}</section>
-      ${ORDER.map((k) => { const t = TABS.find((x) => x[0] === k); return `<section class="pg ${SPAN[k]}" id="sec-${k}"><h2 class="pt">${t[1]}</h2>${t[2]()}</section>`; }).join('')}
-      ${[0, 3, 2, 1].map((i) => `<section class="pg ${L3S[i]} l3w"><details class="l3d"${pro ? ' open' : ''}><summary>${L3[i][0]}</summary><div class="l3b">${pro ? L3[i][1]() : ''}</div></details></section>`).join('')}
+      ${card('keys').replace('class="pg"', 'class="pg s12"')}
+      <div class="dcols s12">${COLS.map((c) => `<div class="dcol">${c.map(put).join('')}</div>`).join('')}</div>
+      ${fold(1).replace('class="pg l3w"', 'class="pg l3w s12"')}
       ${briefHtml}</div>`;
   } else
   el.innerHTML = `<div class="home1">
@@ -1023,8 +1029,7 @@ async function pageHome(el) {
   bindDeep(el);
   $$('[data-hm]', el).forEach((b) => b.onclick = () => { cfg.homeMode = b.dataset.hm; saveCfg(); pageHome(el); });
   $$('[data-ht]', el).forEach((b) => b.onclick = () => { ui.homeTab = b.dataset.ht; $$('[data-ht]', el).forEach((x) => x.classList.toggle('on', x === b)); const box = $('#deepBody', el); box.innerHTML = TABS.find((x) => x[0] === ui.homeTab)[2](); bindDeep(box); });
-  const l3map = wide ? [0, 3, 2, 1] : [0, 1, 2, 3];
-  $$('.l3d', el).forEach((dd, i) => dd.addEventListener('toggle', () => { const body = $('.l3b', dd); if (dd.open && !body.innerHTML) { body.innerHTML = L3[l3map[i]][1](); bindDeep(body); } }));
+  $$('.l3d', el).forEach((dd, i) => dd.addEventListener('toggle', () => { const body = $('.l3b', dd); const j = dd.dataset.l3 != null ? +dd.dataset.l3 : i; if (dd.open && !body.innerHTML) { body.innerHTML = L3[j][1](); bindDeep(body); } }));
   $$('[data-ht2]', el).forEach((b) => b.onclick = () => { const k = b.dataset.ht2; if (wide) { $(`#sec-${k}`, el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (cfg.homeMode === 'pro') { $(`#sec-${k}`, el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     ui.homeTab = k; $$('[data-ht]', el).forEach((x) => x.classList.toggle('on', x.dataset.ht === k)); const box = $('#deepBody', el); if (box) { box.innerHTML = TABS.find((x) => x[0] === k)[2](); bindDeep(box); $('#deep', el).scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
